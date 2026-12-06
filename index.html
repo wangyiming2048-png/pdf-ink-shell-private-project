@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="chrome-pdf-ink-bridge" content="1" />
+  <title>Chrome PDF Ink Bridge</title>
+  <script type="module" crossorigin src="./assets/viewer.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="stylesheet" crossorigin href="./assets/viewer-DjAVNddi.css">
+</head>
+<body class="bg-app text-fg flex h-screen flex-col overflow-hidden select-none">
+
+  <!-- EmbedPDF EdgeBar top main bar (packages/viewer/chrome/src/places.tsx) -->
+  <header id="main-bar" class="border-border bg-surface flex shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5" role="toolbar" aria-label="主工具栏">
+    <!-- Start -->
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <button id="btn-sidebar" class="epdf-btn" data-tip="目录与缩略图侧栏" data-shortcut="B" aria-label="侧栏">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 18v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"/>
+          <path d="M10 18v-12a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2z"/>
+        </svg>
+      </button>
+
+      <span class="bg-border mx-0.5 h-6 w-px shrink-0"></span>
+
+      <!-- EmbedPDF ZoomControls (packages/viewer/chrome/src/ui/toolbar.tsx) -->
+      <div class="bg-hover flex items-center rounded px-1">
+        <span id="zoom-label" class="px-1.5 text-sm tabular-nums text-fg">125%</span>
+        <button id="btn-zoom-out" class="epdf-btn" data-tip="缩小" aria-label="缩小">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l6 0"/>
+          </svg>
+        </button>
+        <button id="btn-zoom-in" class="epdf-btn" data-tip="放大" aria-label="放大">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M9 12h6"/><path d="M12 9v6"/>
+          </svg>
+        </button>
+      </div>
+
+      <button id="tool-select" class="epdf-btn tool-btn" data-tool="select" data-tip="选字 / 划词查词" data-shortcut="V" aria-label="选字">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563z"/>
+        </svg>
+      </button>
+
+      <div class="hidden min-w-0 items-center gap-1.5 px-2 text-xs text-fg-muted xl:flex">
+        <span id="save-dot" class="h-2 w-2 shrink-0 rounded-full bg-fg-muted"></span>
+        <span id="doc-name" class="max-w-[180px] truncate">未打开 PDF</span>
+      </div>
+    </div>
+
+    <!-- Center Mode Tabs (EmbedPDF TAB_BASE / TAB_ACTIVE) -->
+    <div class="flex shrink-0 items-center gap-1" role="tablist">
+      <button id="mode-view" class="epdf-tab" data-mode="view" data-tip="纯净阅读与划词查词">阅读</button>
+      <button id="mode-annotate" class="epdf-tab active" data-mode="annotate" data-tip="展开手写批注工具">批注</button>
+    </div>
+
+    <!-- End -->
+    <div class="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+      <button id="btn-trans-mode" class="hover:bg-hover flex h-8 cursor-pointer items-center rounded-md px-2 text-xs font-medium text-fg-secondary hover:text-fg whitespace-nowrap transition-colors" data-tip="切换划词触发方式">
+        划词：点『译』
+      </button>
+
+      <span id="ecdict-pill" class="hidden sm:inline-flex items-center rounded-full border border-border bg-app px-2.5 py-0.5 text-[11px] text-fg-muted whitespace-nowrap">检测中...</span>
+
+      <button id="btn-search" class="epdf-btn" data-tip="查找文档" data-shortcut="Ctrl+F" aria-label="查找">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>
+        </svg>
+      </button>
+
+      <button id="btn-theme" class="epdf-btn" data-tip="切换浅色 / 暗色主题" aria-label="切换主题">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/>
+        </svg>
+      </button>
+
+      <button id="btn-shortcuts" class="epdf-btn" data-tip="快捷键速查" data-shortcut="?" aria-label="快捷键">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4"/><path d="M12 19l0 .01"/>
+        </svg>
+      </button>
+
+      <button id="btn-native-view" class="epdf-btn" data-tip="使用 Chrome 原生预览打开" aria-label="原生预览">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/>
+        </svg>
+      </button>
+
+      <button id="btn-save" class="bg-accent text-on-accent hover:bg-accent-hover flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50" data-tip="原地覆盖保存" data-shortcut="Ctrl+S">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"/><path d="M12 14m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M14 4l0 4l-6 0l0 -4"/>
+        </svg>
+        <span>保存</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- EmbedPDF Mode EdgeBar riding under main bar (places.tsx: bg-surface-alt border-b) -->
+  <div id="annotate-bar" class="border-border bg-surface-alt relative z-40 flex shrink-0 items-center justify-center gap-2 border-b px-4 py-1.5" role="toolbar" aria-label="批注工具栏">
+    <!-- Drawing tools using EmbedPDF icons.tsx SVGs -->
+    <div class="flex items-center gap-1">
+      <button id="tool-pen" class="epdf-btn tool-btn active" data-tool="pen" data-tip="压感钢笔" data-shortcut="P" aria-label="钢笔">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m9.109 16.275 8.856-8.097c.812-.743.87-2.014.127-2.826s-2.014-.869-2.826-.127L6.41 13.322l-.127 2.826zM13.79 6.575l2.7 2.952"/>
+          <path d="M19.375 20.125c.569.063-4.05-.562-6.412-.437s-4.759 1.229-6.857 1.625c-1.764.687-3.404-.938-1.981-2.5"/>
+        </svg>
+      </button>
+      <button id="tool-highlighter" class="epdf-btn tool-btn" data-tool="highlighter" data-tip="荧光笔" data-shortcut="H" aria-label="荧光笔">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 19h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M12.5 5.5l4 4"/><path d="M4.5 13.5l4 4"/>
+          <path d="M21 15v4h-8l4 -4l4 0" fill="currentColor" fill-opacity="0.25"/>
+        </svg>
+      </button>
+      <button id="tool-text" class="epdf-btn tool-btn" data-tool="text" data-tip="文本框" data-shortcut="T" aria-label="文本框">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 7v-2h12v2"/><path d="M10 5v14"/><path d="M12 19h-4"/>
+          <path d="M15 13v-1h6v1"/><path d="M18 12v7"/><path d="M17 19h2"/>
+        </svg>
+      </button>
+      <button id="tool-eraser" class="epdf-btn tool-btn" data-tool="eraser" data-tip="橡皮擦" data-shortcut="E" aria-label="橡皮擦">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3"/><path d="M18 13.3l-6.3 -6.3"/>
+        </svg>
+      </button>
+    </div>
+
+    <span class="bg-border h-6 w-px"></span>
+
+    <!-- Compact Quick Pen Swatches (EmbedPDF Swatch circle recipe) -->
+    <div id="quick-presets" class="flex items-center gap-2 px-1">
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="black-fine" style="background:#000000" data-tip="黑色钢笔 (2.5pt)"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="red-note" style="background:#e44234" data-tip="红色重点笔 (3.5pt)"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="blue-pen" style="background:#4a90e2" data-tip="蓝色笔记笔 (3.5pt)"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="yellow-hl" style="background:#ffd500" data-tip="黄色荧光笔"></button>
+    </div>
+
+    <span class="bg-border h-6 w-px"></span>
+
+    <!-- EmbedPDF Style Popover Trigger (palette icon + current width) -->
+    <div id="style-anchor" class="relative">
+      <button id="btn-style-popover" class="epdf-btn gap-1.5 px-2" data-tip="样式、粗细与手写/橡皮选项" aria-haspopup="true" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/>
+          <path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+        </svg>
+        <span id="stroke-size-badge" class="text-xs font-medium tabular-nums text-fg-secondary">3.5</span>
+      </button>
+
+      <!-- EmbedPDF AnnotationStylePanel Popover (ui/annotation-style.tsx) -->
+      <div id="style-popover" class="border-border bg-elevated hidden absolute left-1/2 top-full mt-2 z-50 w-64 -translate-x-1/2 rounded-lg border p-4 shadow-xl">
+        <section class="mb-4">
+          <div class="text-fg mb-2 text-xs font-medium">颜色</div>
+          <div id="color-swatches" class="grid grid-cols-6 gap-x-1 gap-y-2.5">
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#000000" style="background:#000000" title="#000000"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#5f6368" style="background:#5f6368" title="#5f6368"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#e44234" style="background:#e44234" title="#e44234"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#ff8b00" style="background:#ff8b00" title="#ff8b00"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#ffd500" style="background:#ffd500" title="#ffd500"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#00cc66" style="background:#00cc66" title="#00cc66"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#00b8d9" style="background:#00b8d9" title="#00b8d9"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#4a90e2" style="background:#4a90e2" title="#4a90e2"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#9b51e0" style="background:#9b51e0" title="#9b51e0"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#f272c8" style="background:#f272c8" title="#f272c8"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#a0522d" style="background:#a0522d" title="#a0522d"></button>
+            <button class="swatch border-border-strong h-5 w-5 cursor-pointer rounded-full border" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
+          </div>
+        </section>
+
+        <section class="mb-4">
+          <div class="mb-1.5 flex items-center justify-between text-xs font-medium text-fg">
+            <span>笔迹粗细</span>
+            <span id="stroke-size-val" class="text-fg-muted tabular-nums">3.5 pt</span>
+          </div>
+          <input id="stroke-size" type="range" min="1" max="24" step="0.5" value="3.5" class="accent-accent h-1 w-full cursor-pointer" />
+        </section>
+
+        <section class="space-y-2 border-t border-border-subtle pt-3 text-xs">
+          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
+            <span>压感笔锋（/AP 外观流）</span>
+            <input id="taper-toggle" type="checkbox" checked class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
+            <span>停顿 350ms 图形吸附</span>
+            <input id="snap-toggle" type="checkbox" checked class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
+            <span>仅手写笔绘画（鼠标划字）</span>
+            <input id="pen-only-toggle" type="checkbox" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg" title="开启后对未保存新笔迹进行精准局部切断擦除">
+            <span>局部切断橡皮（cutStroke）</span>
+            <input id="partial-erase-toggle" type="checkbox" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+          </label>
+        </section>
+      </div>
+    </div>
+
+    <span class="bg-border h-6 w-px"></span>
+
+    <!-- History using EmbedPDF arrowBackUp / arrowForwardUp -->
+    <div class="flex items-center gap-1">
+      <button id="btn-undo" class="epdf-btn" data-tip="撤销" data-shortcut="Ctrl+Z" aria-label="撤销">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>
+        </svg>
+      </button>
+      <button id="btn-redo" class="epdf-btn" data-tip="重做" data-shortcut="Ctrl+Y" aria-label="重做">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 14l4 -4l-4 -4"/><path d="M19 10h-11a4 4 0 1 0 0 8h1"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- EmbedPDF FindBar (ui/search-panel.tsx) -->
+  <div id="find-bar" class="border-border bg-elevated hidden fixed right-4 top-13 z-50 w-80 rounded-lg border p-2.5 shadow-xl">
+    <div class="flex items-center gap-1">
+      <div class="relative min-w-0 flex-1">
+        <div class="text-fg-muted pointer-events-none absolute inset-y-0 start-0 flex items-center ps-2.5">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>
+          </svg>
+        </div>
+        <input id="search-input" type="text" placeholder="在文档中查找..." class="border-border bg-surface text-fg focus:border-accent focus:ring-accent w-full rounded-md border py-1 pe-8 ps-8 text-sm outline-none focus:ring-1" />
+        <button id="search-clear" type="button" class="text-fg-muted hover:text-fg-secondary hidden absolute inset-y-0 end-0 flex items-center pe-2 cursor-pointer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <span id="search-counter" class="text-fg-muted shrink-0 whitespace-nowrap px-1 text-xs tabular-nums"></span>
+      <button id="search-prev" class="epdf-btn" disabled data-tip="上一个" data-shortcut="Shift+Enter" aria-label="上一个">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6l6 6"/></svg>
+      </button>
+      <button id="search-next" class="epdf-btn" disabled data-tip="下一个" data-shortcut="Enter" aria-label="下一个">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6l-6 6"/></svg>
+      </button>
+      <button id="search-options-btn" class="epdf-btn" data-tip="查找选项" aria-expanded="false" aria-label="查找选项">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6l6 -6"/></svg>
+      </button>
+      <button id="search-close" class="epdf-btn" data-tip="关闭" data-shortcut="Esc" aria-label="关闭查找">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="search-options" class="hidden mt-2.5 flex flex-wrap gap-x-4 gap-y-2 border-t border-border-subtle px-1 pt-2 text-xs text-fg-secondary">
+      <label class="flex cursor-pointer items-center gap-1.5">
+        <input id="search-case" type="checkbox" class="accent-accent h-3.5 w-3.5 rounded" />
+        <span>区分大小写</span>
+      </label>
+      <label class="flex cursor-pointer items-center gap-1.5">
+        <input id="search-word" type="checkbox" class="accent-accent h-3.5 w-3.5 rounded" />
+        <span>全词匹配</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- EmbedPDF ShortcutsSheet Dialog (ui/shortcuts-sheet.tsx) -->
+  <div id="shortcuts-dialog" class="hidden fixed inset-0 z-[150] flex items-center justify-center bg-black/40 p-4">
+    <div class="border-border bg-surface w-96 max-w-full rounded-lg border p-4 shadow-xl">
+      <div class="flex items-center justify-between gap-4">
+        <h2 class="text-fg text-base font-semibold">快捷键</h2>
+        <button id="shortcuts-close" type="button" class="text-fg-muted hover:bg-hover hover:text-fg grid h-7 w-7 cursor-pointer place-items-center rounded-md">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <section class="mt-4">
+        <h3 class="text-fg-muted text-xs font-semibold">文档与查找</h3>
+        <dl class="mt-1 text-sm">
+          <div class="flex items-center justify-between py-1"><dt>原地覆盖保存</dt><dd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+S</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>放大 / 缩小 / 重置</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">+</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">-</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+0</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>文档内查找</dt><dd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+F</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>显示/隐藏侧栏</dt><dd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">B</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>快捷键速查</dt><dd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">?</kbd></dd></div>
+        </dl>
+      </section>
+      <section class="mt-4">
+        <h3 class="text-fg-muted text-xs font-semibold">手写与批注</h3>
+        <dl class="mt-1 text-sm">
+          <div class="flex items-center justify-between py-1"><dt>压感钢笔 / 荧光笔</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">P</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">H</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>文本框 / 橡皮擦 / 选字</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">T</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">E</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">V</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>撤销 / 重做</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+Z</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+Y</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>手写笔侧键 / 橡皮端</dt><dd class="text-fg-muted text-xs">按住直接擦除</dd></div>
+          <div class="flex items-center justify-between py-1"><dt>批注时临时鼠标划字</dt><dd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Alt+拖拽</kbd></dd></div>
+        </dl>
+      </section>
+    </div>
+  </div>
+
+  <!-- Main Workspace: Collapsible Left Sidebar + PDF Stage -->
+  <div class="relative flex min-h-0 flex-1 overflow-hidden">
+    <aside id="left-sidebar" class="epdf-sidebar collapsed border-border bg-surface flex shrink-0 flex-col border-e" aria-label="导航面板">
+      <div class="border-border flex border-b px-2 pt-1 gap-1">
+        <button id="sb-tab-thumbs" class="epdf-tab active flex-1" data-tab="thumbs">缩略图</button>
+        <button id="sb-tab-outline" class="epdf-tab flex-1" data-tab="outline">目录大纲</button>
+      </div>
+      <div id="sidebar-thumbs" class="flex-1 overflow-y-auto p-2.5"></div>
+      <div id="sidebar-outline" class="hidden flex-1 overflow-y-auto p-2.5"></div>
+    </aside>
+
+    <main id="viewer-container" class="relative min-w-0 flex-1 overflow-auto px-5 py-6 pb-20" style="background: var(--epdf-canvas); touch-action: pan-x pan-y;">
+      <div id="zoom-sizer" class="relative mx-auto w-fit">
+        <div id="pages-wrapper" class="flex w-fit flex-col items-center gap-4"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- EmbedPDF Floating Bottom Pager (places.tsx + page-number.tsx) -->
+  <div id="floating-page-pill" class="border-border-subtle bg-elevated/95 pointer-events-auto fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-lg border p-0.5 shadow-lg">
+    <button id="btn-prev-page" class="epdf-btn" data-tip="上一页" aria-label="上一页">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 6l-6 6l6 6"/>
+      </svg>
+    </button>
+    <div class="text-fg-secondary flex h-8 items-center gap-1 px-1.5 text-sm tabular-nums whitespace-nowrap">
+      <input id="page-input" type="text" inputmode="numeric" value="1" aria-label="当前页码" class="bg-hover text-fg focus:ring-accent w-9 rounded border-0 py-0.5 text-center text-sm tabular-nums outline-none focus:ring-1" />
+      <span>/</span>
+      <span id="page-total">0</span>
+    </div>
+    <button id="btn-next-page" class="epdf-btn" data-tip="下一页" aria-label="下一页">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 6l6 6l-6 6"/>
+      </svg>
+    </button>
+    <span class="bg-border mx-0.5 h-5 w-px"></span>
+    <span id="input-source-badge" class="text-fg-muted px-2 text-xs whitespace-nowrap" data-tip="最近输入设备">—</span>
+  </div>
+
+</body>
+</html>
