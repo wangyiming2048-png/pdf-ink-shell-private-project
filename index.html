@@ -7,7 +7,7 @@
   <title>Chrome PDF Ink Bridge</title>
   <script type="module" crossorigin src="./assets/viewer.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
-  <link rel="stylesheet" crossorigin href="./assets/viewer-DjAVNddi.css">
+  <link rel="stylesheet" crossorigin href="./assets/viewer-BIOOrae3.css">
 </head>
 <body class="bg-app text-fg flex h-screen flex-col overflow-hidden select-none">
 
@@ -35,6 +35,11 @@
         <button id="btn-zoom-in" class="epdf-btn" data-tip="放大" aria-label="放大">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M9 12h6"/><path d="M12 9v6"/>
+          </svg>
+        </button>
+        <button id="btn-fit-width" class="epdf-btn" data-tip="适合页宽" aria-label="适合页宽">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 12h16"/><path d="M8 8l-4 4l4 4"/><path d="M16 8l4 4l-4 4"/>
           </svg>
         </button>
       </div>
@@ -125,16 +130,24 @@
           <path d="M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3"/><path d="M18 13.3l-6.3 -6.3"/>
         </svg>
       </button>
+      <button id="btn-pen-only" class="epdf-btn active gap-1 px-2 text-xs font-medium" aria-pressed="true" data-tip="仅触摸笔绘画（开启：笔写/鼠选/指滑；关闭：鼠标与手指也可画线）" aria-label="仅触摸笔">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 4l-7.5 7.5" /><path d="M14 4l6 6" />
+          <path d="M12.5 11.5l-6.5 6.5l-2 4l4 -2l6.5 -6.5z" />
+          <path d="M3 21h4" />
+        </svg>
+        <span>仅笔</span>
+      </button>
     </div>
 
     <span class="bg-border h-6 w-px"></span>
 
-    <!-- Compact Quick Pen Swatches (EmbedPDF Swatch circle recipe) -->
+    <!-- 4 Customizable Quick Pen Slots (each remembers tool + color + width) -->
     <div id="quick-presets" class="flex items-center gap-2 px-1">
-      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="black-fine" style="background:#000000" data-tip="黑色钢笔 (2.5pt)"></button>
-      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="red-note" style="background:#e44234" data-tip="红色重点笔 (3.5pt)"></button>
-      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="blue-pen" style="background:#4a90e2" data-tip="蓝色笔记笔 (3.5pt)"></button>
-      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-preset="yellow-hl" style="background:#ffd500" data-tip="黄色荧光笔"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-slot="0" style="background:#000000" data-tip="笔槽 1"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-slot="1" style="background:#e44234" data-tip="笔槽 2"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-slot="2" style="background:#4a90e2" data-tip="笔槽 3"></button>
+      <button class="preset-chip border-border-strong h-5 w-5 cursor-pointer rounded-full border transition-transform hover:scale-110" data-slot="3" style="background:#ffd500" data-tip="笔槽 4（荧光笔）"></button>
     </div>
 
     <span class="bg-border h-6 w-px"></span>
@@ -146,7 +159,7 @@
           <path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/>
           <path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
         </svg>
-        <span id="stroke-size-badge" class="text-xs font-medium tabular-nums text-fg-secondary">3.5</span>
+        <span id="stroke-size-badge" class="text-xs font-medium tabular-nums text-fg-secondary">1.5</span>
       </button>
 
       <!-- EmbedPDF AnnotationStylePanel Popover (ui/annotation-style.tsx) -->
@@ -169,30 +182,45 @@
           </div>
         </section>
 
-        <section class="mb-4">
+        <section class="mb-3.5">
           <div class="mb-1.5 flex items-center justify-between text-xs font-medium text-fg">
-            <span>笔迹粗细</span>
-            <span id="stroke-size-val" class="text-fg-muted tabular-nums">3.5 pt</span>
+            <span id="stroke-size-label">笔迹粗细</span>
+            <span id="stroke-size-val" class="text-fg-muted tabular-nums">1.5 pt</span>
           </div>
-          <input id="stroke-size" type="range" min="1" max="24" step="0.5" value="3.5" class="accent-accent h-1 w-full cursor-pointer" />
+          <div id="size-preset-dots" class="mb-2 flex items-center justify-between gap-1.5">
+            <button type="button" class="size-dot-btn flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-border-subtle py-1.5 hover:bg-hover" data-idx="0"><span class="size-dot rounded-full bg-current"></span><span class="size-dot-label text-[10px] tabular-nums text-fg-muted">0.8</span></button>
+            <button type="button" class="size-dot-btn flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-border-subtle py-1.5 hover:bg-hover" data-idx="1"><span class="size-dot rounded-full bg-current"></span><span class="size-dot-label text-[10px] tabular-nums text-fg-muted">1.5</span></button>
+            <button type="button" class="size-dot-btn flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-border-subtle py-1.5 hover:bg-hover" data-idx="2"><span class="size-dot rounded-full bg-current"></span><span class="size-dot-label text-[10px] tabular-nums text-fg-muted">2.5</span></button>
+            <button type="button" class="size-dot-btn flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-border-subtle py-1.5 hover:bg-hover" data-idx="3"><span class="size-dot rounded-full bg-current"></span><span class="size-dot-label text-[10px] tabular-nums text-fg-muted">4.0</span></button>
+          </div>
+          <input id="stroke-size" type="range" min="0.5" max="24" step="0.1" value="1.5" autocomplete="off" class="accent-accent h-1 w-full cursor-pointer" />
+        </section>
+
+        <section class="mb-3.5 border-t border-border-subtle pt-3">
+          <div class="mb-1.5 text-xs font-medium text-fg">笔型与压感灵敏度</div>
+          <div id="pen-type-group" class="mb-2 grid grid-cols-2 gap-1 rounded-md bg-app p-0.5 text-xs">
+            <button type="button" class="pen-type-btn cursor-pointer rounded py-1 font-medium transition-colors" data-pen-type="ballpoint" title="几乎等宽，适合写密集小字与化学公式">圆珠笔</button>
+            <button type="button" class="pen-type-btn cursor-pointer rounded py-1 font-medium transition-colors" data-pen-type="fountain" title="明显压感笔锋变化，适合流畅手写">钢笔</button>
+          </div>
+          <div id="pressure-sens-group" class="grid grid-cols-3 gap-1 rounded-md bg-app p-0.5 text-[11px]">
+            <button type="button" class="sens-btn cursor-pointer rounded py-1 font-medium transition-colors" data-sens="0.25">压感轻</button>
+            <button type="button" class="sens-btn cursor-pointer rounded py-1 font-medium transition-colors" data-sens="0.5">标准</button>
+            <button type="button" class="sens-btn cursor-pointer rounded py-1 font-medium transition-colors" data-sens="0.85">压感强</button>
+          </div>
         </section>
 
         <section class="space-y-2 border-t border-border-subtle pt-3 text-xs">
           <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
-            <span>压感笔锋（/AP 外观流）</span>
-            <input id="taper-toggle" type="checkbox" checked class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
-          </label>
-          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
             <span>停顿 350ms 图形吸附</span>
-            <input id="snap-toggle" type="checkbox" checked class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+            <input id="snap-toggle" type="checkbox" checked autocomplete="off" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
           </label>
-          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
-            <span>仅手写笔绘画（鼠标划字）</span>
-            <input id="pen-only-toggle" type="checkbox" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg" title="用荧光笔横向画重点时自动拉直为水平直线">
+            <span>荧光笔自动拉直</span>
+            <input id="hl-straighten-toggle" type="checkbox" checked autocomplete="off" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
           </label>
-          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg" title="开启后对未保存新笔迹进行精准局部切断擦除">
-            <span>局部切断橡皮（cutStroke）</span>
-            <input id="partial-erase-toggle" type="checkbox" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
+          <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg" title="默认关闭，使用整笔擦除；开启后对未保存新笔迹进行局部切断">
+            <span>局部切断擦除（默认整线）</span>
+            <input id="partial-erase-toggle" type="checkbox" autocomplete="off" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
           </label>
         </section>
       </div>
@@ -281,10 +309,17 @@
           <div class="flex items-center justify-between py-1"><dt>文本框 / 橡皮擦 / 选字</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">T</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">E</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">V</kbd></dd></div>
           <div class="flex items-center justify-between py-1"><dt>撤销 / 重做</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+Z</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+Y</kbd></dd></div>
           <div class="flex items-center justify-between py-1"><dt>手写笔侧键 / 橡皮端</dt><dd class="text-fg-muted text-xs">按住直接擦除</dd></div>
-          <div class="flex items-center justify-between py-1"><dt>批注时临时鼠标划字</dt><dd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Alt+拖拽</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>默认仅笔模式</dt><dd class="text-fg-muted text-xs">笔写 / 鼠标直接划字 / 单指滑动</dd></div>
         </dl>
       </section>
     </div>
+  </div>
+
+  <!-- One-line ReadOnly warning & unlock confirmation bar -->
+  <div id="readonly-banner" class="hidden flex shrink-0 items-center justify-center gap-3 border-b border-amber-500/35 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-300" role="alert">
+    <span id="readonly-banner-msg">当前 PDF 带有“只读”属性，修改后需要解除只读才能原地覆盖保存。</span>
+    <button id="btn-unlock-readonly" type="button" class="cursor-pointer rounded bg-amber-600 px-2.5 py-0.5 font-medium text-white hover:bg-amber-700">解除只读状态</button>
+    <button id="btn-dismiss-readonly" type="button" class="cursor-pointer px-1 text-amber-700/80 hover:text-amber-900 dark:text-amber-300/80 dark:hover:text-amber-100" aria-label="暂不解除">✕</button>
   </div>
 
   <!-- Main Workspace: Collapsible Left Sidebar + PDF Stage -->

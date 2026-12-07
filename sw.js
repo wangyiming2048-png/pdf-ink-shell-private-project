@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pdf-ink-bridge-shell-v1';
+const CACHE_NAME = 'pdf-ink-bridge-shell-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -26,18 +26,37 @@ self.addEventListener('fetch', (event) => {
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  // Strip query string (?file=...) when matching cached index.html so any local PDF works offline
-  const cacheKey = reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html')
-    ? new Request(new URL('./index.html', self.location.href))
-    : event.request;
+  const isHtmlShell =
+    event.request.mode === 'navigate' ||
+    reqUrl.pathname.endsWith('/') ||
+    reqUrl.pathname.endsWith('/index.html');
 
-  event.respondWith(
-    caches.match(cacheKey).then((cached) => {
-      const networkFetch = fetch(event.request)
+  // Network-First for index.html so GitHub Pages updates apply on the very first reload,
+  // while still opening cleanly from cache when offline.
+  if (isHtmlShell) {
+    const cacheKey = new Request(new URL('./index.html', self.location.href));
+    event.respondWith(
+      fetch(event.request)
         .then((resp) => {
           if (resp && resp.ok) {
             const clone = resp.clone();
             caches.open(CACHE_NAME).then((c) => c.put(cacheKey, clone));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(cacheKey))
+    );
+    return;
+  }
+
+  // Cache-First with background refresh for static assets (JS/CSS/worker)
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((resp) => {
+          if (resp && resp.ok) {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
           }
           return resp;
         })
