@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pdf-ink-bridge-shell-v2';
+const CACHE_NAME = 'pdf-ink-bridge-shell-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -49,19 +49,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-First with background refresh for static assets (JS/CSS/worker)
+  // Network-First for all same-origin shell assets so GitHub Pages updates apply immediately,
+  // while keeping offline cache fallback for resilience.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((resp) => {
-          if (resp && resp.ok) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
-          }
-          return resp;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(event.request)
+      .then((resp) => {
+        if (resp && resp.ok) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

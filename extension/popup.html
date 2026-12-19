@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>PDF Ink Bridge 设置</title>
+  <style>
+    body {
+      width: 340px;
+      margin: 0;
+      padding: 14px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    h3 { margin: 0 0 10px; font-size: 15px; }
+    label { display: block; margin: 10px 0 6px; color: #cbd5e1; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    input[type="url"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 12px;
+    }
+    .hint { font-size: 11px; color: #94a3b8; line-height: 1.5; margin-top: 6px; }
+    button {
+      margin-top: 12px;
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    #msg { margin-top: 8px; font-size: 12px; color: #86efac; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <h3>Chrome PDF Ink Bridge</h3>
+  <div class="row">
+    <input id="auto-intercept" type="checkbox" checked />
+    <label for="auto-intercept" style="margin:0;cursor:pointer;">自动接管本地 file:///*.pdf</label>
+  </div>
+
+  <label for="shell-url">HTTPS 静态壳网址（解锁 Gemini 分享标签页）</label>
+  <input id="shell-url" type="url" placeholder="https://你的用户名.github.io/pdf-ink-shell/" />
+  <div class="hint">
+    填上你的 GitHub Pages / Cloudflare Pages 网址后，本地 PDF 将以 https:// 打开（文件仍在本地读写、零上传），Gemini 侧边栏即可直接分享当前页与框选屏幕。留空则使用内置扩展页。
+  </div>
+
+  <button id="save-btn">保存设置</button>
+  <button id="switch-tab-btn" style="display:none;background:#0f766e;margin-top:8px;"></button>
+  <div id="msg"></div>
+  <script type="module" src="./src/popup.js"></script>
+</body>
+</html>

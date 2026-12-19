@@ -1,0 +1,21 @@
+# Dependencies & build artifacts (rebuilt automatically by GitHub Actions / npm run build)
+extension/node_modules/
+extension/dist/
+github-pages-dist/
+
+# Local dictionary database (~812 MB, installed via native-host/setup_ecdict.ps1)
+native-host/ecdict.db
+*.db
+*.sqlite
+*.zip
+
+# Generated local Native Messaging host manifest (generated per-machine by install_host.ps1)
+native-host/com.local.pdfinkbridge.json
+
+# Python / OS / Editor artifacts
+__pycache__/
+*.py[cod]
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

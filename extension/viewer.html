@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="chrome-pdf-ink-bridge" content="1" />
   <title>Chrome PDF Ink Bridge</title>
-  <script type="module" crossorigin src="./assets/viewer.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
-  <link rel="stylesheet" crossorigin href="./assets/viewer-BIOOrae3.css">
+  <link rel="stylesheet" href="./src/viewer.css" />
 </head>
 <body class="bg-app text-fg flex h-screen flex-col overflow-hidden select-none">
 
@@ -94,6 +92,13 @@
         </svg>
       </button>
 
+      <button id="btn-download-copy" class="epdf-btn gap-1 px-2 text-xs font-medium" data-tip="下载带批注的 PDF 副本（适用于网页 PDF 或另存备份）" aria-label="下载副本">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4v12"/>
+        </svg>
+        <span class="hidden md:inline">下载副本</span>
+      </button>
+
       <button id="btn-save" class="bg-accent text-on-accent hover:bg-accent-hover flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50" data-tip="原地覆盖保存" data-shortcut="Ctrl+S">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"/><path d="M12 14m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M14 4l0 4l-6 0l0 -4"/>
@@ -119,6 +124,11 @@
           <path d="M21 15v4h-8l4 -4l4 0" fill="currentColor" fill-opacity="0.25"/>
         </svg>
       </button>
+      <button id="tool-text-highlight" class="epdf-btn tool-btn" data-tool="text-highlight" data-tip="划词高亮（鼠标划选文字直接高亮）" data-shortcut="M" aria-label="划词高亮">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 17h16v3H4z" fill="#facc15" stroke="none"/><path d="M6 14l4 -10h2l4 10"/><path d="M7.5 10.5h7"/><path d="M4 17h16"/>
+        </svg>
+      </button>
       <button id="tool-text" class="epdf-btn tool-btn" data-tool="text" data-tip="文本框" data-shortcut="T" aria-label="文本框">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 7v-2h12v2"/><path d="M10 5v14"/><path d="M12 19h-4"/>
@@ -128,6 +138,12 @@
       <button id="tool-eraser" class="epdf-btn tool-btn" data-tool="eraser" data-tip="橡皮擦" data-shortcut="E" aria-label="橡皮擦">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3"/><path d="M18 13.3l-6.3 -6.3"/>
+        </svg>
+      </button>
+      <button id="tool-lasso" class="epdf-btn tool-btn" data-tool="lasso" data-tip="套索工具（圈选未保存笔迹/文本框整体拖动、变色或删除）" data-shortcut="L" aria-label="套索">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 2.5">
+          <path d="M12 4c4.4 0 8 2.9 8 6.5c0 3.6 -3.6 6.5 -8 6.5c-4.4 0 -8 -2.9 -8 -6.5c0 -3.6 3.6 -6.5 8 -6.5z"/>
+          <path d="M10 17c-1 1.5 -2 2.5 -4 3" stroke-dasharray="none"/>
         </svg>
       </button>
       <button id="btn-pen-only" class="epdf-btn active gap-1 px-2 text-xs font-medium" aria-pressed="true" data-tip="仅触摸笔绘画（开启：笔写/鼠选/指滑；关闭：鼠标与手指也可画线）" aria-label="仅触摸笔">
@@ -159,6 +175,7 @@
           <path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/>
           <path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
         </svg>
+        <span id="style-color-dot" class="hidden h-2.5 w-2.5 rounded-full border border-border-strong" style="background:#ffd500"></span>
         <span id="stroke-size-badge" class="text-xs font-medium tabular-nums text-fg-secondary">1.5</span>
       </button>
 
@@ -182,7 +199,7 @@
           </div>
         </section>
 
-        <section class="mb-3.5">
+        <section id="popover-size-sec" class="mb-3.5">
           <div class="mb-1.5 flex items-center justify-between text-xs font-medium text-fg">
             <span id="stroke-size-label">笔迹粗细</span>
             <span id="stroke-size-val" class="text-fg-muted tabular-nums">1.5 pt</span>
@@ -196,7 +213,7 @@
           <input id="stroke-size" type="range" min="0.5" max="24" step="0.1" value="1.5" autocomplete="off" class="accent-accent h-1 w-full cursor-pointer" />
         </section>
 
-        <section class="mb-3.5 border-t border-border-subtle pt-3">
+        <section id="popover-pen-sec" class="mb-3.5 border-t border-border-subtle pt-3">
           <div class="mb-1.5 text-xs font-medium text-fg">笔型与压感灵敏度</div>
           <div id="pen-type-group" class="mb-2 grid grid-cols-2 gap-1 rounded-md bg-app p-0.5 text-xs">
             <button type="button" class="pen-type-btn cursor-pointer rounded py-1 font-medium transition-colors" data-pen-type="ballpoint" title="几乎等宽，适合写密集小字与化学公式">圆珠笔</button>
@@ -209,7 +226,7 @@
           </div>
         </section>
 
-        <section class="space-y-2 border-t border-border-subtle pt-3 text-xs">
+        <section id="popover-opts-sec" class="space-y-2 border-t border-border-subtle pt-3 text-xs">
           <label class="flex cursor-pointer items-center justify-between py-0.5 text-fg">
             <span>停顿 350ms 图形吸附</span>
             <input id="snap-toggle" type="checkbox" checked autocomplete="off" class="accent-accent h-3.5 w-3.5 cursor-pointer rounded" />
@@ -305,9 +322,10 @@
       <section class="mt-4">
         <h3 class="text-fg-muted text-xs font-semibold">手写与批注</h3>
         <dl class="mt-1 text-sm">
-          <div class="flex items-center justify-between py-1"><dt>压感钢笔 / 荧光笔</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">P</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">H</kbd></dd></div>
-          <div class="flex items-center justify-between py-1"><dt>文本框 / 橡皮擦 / 选字</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">T</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">E</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">V</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>压感钢笔 / 荧光笔 / 划词高亮</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">P</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">H</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">M</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>文本框 / 橡皮擦 / 套索 / 选字</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">T</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">E</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">L</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">V</kbd></dd></div>
           <div class="flex items-center justify-between py-1"><dt>撤销 / 重做</dt><dd class="flex gap-1"><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+Z</kbd><kbd class="border-border-subtle bg-surface-alt text-fg-secondary rounded border px-1.5 py-0.5 text-xs">Ctrl+Y</kbd></dd></div>
+          <div class="flex items-center justify-between py-1"><dt>划词高亮模式点击链接</dt><dd class="text-fg-muted text-xs">按住 Ctrl 再点击跳转</dd></div>
           <div class="flex items-center justify-between py-1"><dt>手写笔侧键 / 橡皮端</dt><dd class="text-fg-muted text-xs">按住直接擦除</dd></div>
           <div class="flex items-center justify-between py-1"><dt>默认仅笔模式</dt><dd class="text-fg-muted text-xs">笔写 / 鼠标直接划字 / 单指滑动</dd></div>
         </dl>
@@ -328,9 +346,11 @@
       <div class="border-border flex border-b px-2 pt-1 gap-1">
         <button id="sb-tab-thumbs" class="epdf-tab active flex-1" data-tab="thumbs">缩略图</button>
         <button id="sb-tab-outline" class="epdf-tab flex-1" data-tab="outline">目录大纲</button>
+        <button id="sb-tab-annots" class="epdf-tab flex-1" data-tab="annots">批注</button>
       </div>
       <div id="sidebar-thumbs" class="flex-1 overflow-y-auto p-2.5"></div>
       <div id="sidebar-outline" class="hidden flex-1 overflow-y-auto p-2.5"></div>
+      <div id="sidebar-annots" class="hidden flex-1 overflow-y-auto p-2.5"></div>
     </aside>
 
     <main id="viewer-container" class="relative min-w-0 flex-1 overflow-auto px-5 py-6 pb-20" style="background: var(--epdf-canvas); touch-action: pan-x pan-y;">
@@ -342,6 +362,10 @@
 
   <!-- EmbedPDF Floating Bottom Pager (places.tsx + page-number.tsx) -->
   <div id="floating-page-pill" class="border-border-subtle bg-elevated/95 pointer-events-auto fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-lg border p-0.5 shadow-lg">
+    <button id="btn-nav-back" class="epdf-btn hidden gap-1 px-2 text-xs font-medium text-accent whitespace-nowrap" data-tip="返回跳转前页面" aria-label="返回上一位置">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>
+      <span id="nav-back-page">返回</span>
+    </button>
     <button id="btn-prev-page" class="epdf-btn" data-tip="上一页" aria-label="上一页">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M15 6l-6 6l6 6"/>
@@ -361,5 +385,6 @@
     <span id="input-source-badge" class="text-fg-muted px-2 text-xs whitespace-nowrap" data-tip="最近输入设备">—</span>
   </div>
 
+  <script type="module" src="./src/viewer.js"></script>
 </body>
 </html>

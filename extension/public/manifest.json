@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "Chrome PDF Ink Bridge",
+  "version": "1.2.0",
+  "description": "EmbedPDF-inspired local PDF stylus annotator with pressure-sensitive /AP ink, offline ECDICT dictionary, traditional NMT translation, and silent Ctrl+S in-place overwrite.",
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "storage"
+  ],
+  "host_permissions": [
+    "file:///*",
+    "https://*.github.io/*",
+    "https://*.pages.dev/*",
+    "https://translate.googleapis.com/*",
+    "https://api.mymemory.translated.net/*",
+    "https://api.dictionaryapi.dev/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.github.io/*",
+        "https://*.pages.dev/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "file:///*.pdf",
+        "file:///*.PDF",
+        "http://*/*.pdf",
+        "http://*/*.PDF",
+        "https://*/*.pdf",
+        "https://*/*.PDF"
+      ],
+      "js": ["native-return.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Chrome PDF Ink Bridge 设置",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  }
+}

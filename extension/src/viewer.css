@@ -1,0 +1,819 @@
+@import 'tailwindcss';
+
+/* Point Tailwind v4 scanner at our viewer HTML and JS modules */
+@source '../viewer.html';
+@source './';
+
+/* Dark mode is class-driven (we toggle `.dark` on <html>), not media-driven */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Copied verbatim from embedpdf/embed-pdf-viewer (Apache-2.0)
+   packages/viewer/chrome/src/styles.css */
+:host {
+  --embedpdf-host-accent: var(--epdf-accent);
+  --embedpdf-host-background: var(--epdf-background);
+  --embedpdf-host-surface: var(--epdf-surface);
+  --embedpdf-host-surface-raised: var(--epdf-surface-raised);
+  --embedpdf-host-text: var(--epdf-text);
+  --embedpdf-host-text-muted: var(--epdf-text-muted);
+  --embedpdf-host-border: var(--epdf-border);
+  --embedpdf-host-hover: var(--epdf-hover);
+  --embedpdf-host-canvas: var(--epdf-canvas);
+  --embedpdf-host-page-background: var(--epdf-page-background);
+  --embedpdf-host-page-shadow: var(--epdf-page-shadow);
+  --embedpdf-host-tooltip: var(--epdf-tooltip);
+  --embedpdf-host-tooltip-text: var(--epdf-tooltip-text);
+  --embedpdf-host-radius: var(--epdf-radius);
+  --embedpdf-host-font: var(--epdf-font);
+  --embedpdf-host-scrollbar-thumb: var(--epdf-scrollbar-thumb);
+  --embedpdf-host-toolbar-surface: var(--epdf-toolbar-surface);
+  --embedpdf-host-toolbar-border: var(--epdf-toolbar-border);
+  --embedpdf-host-toolbar-active: var(--epdf-toolbar-active);
+}
+
+:root,
+[data-embedpdf-root] {
+  --epdf-accent: var(--embedpdf-host-accent, #3b82f6);
+  --epdf-background: var(--embedpdf-host-background, #f3f4f6);
+  --epdf-surface: var(--embedpdf-host-surface, #ffffff);
+  --epdf-surface-raised: var(--embedpdf-host-surface-raised, #ffffff);
+  --epdf-text: var(--embedpdf-host-text, #111827);
+  --epdf-text-muted: var(--embedpdf-host-text-muted, #6b7280);
+  --epdf-border: var(--embedpdf-host-border, #d1d5db);
+  --epdf-hover: var(--embedpdf-host-hover, #f3f4f6);
+  --epdf-canvas: var(--embedpdf-host-canvas, #f3f4f6);
+  --epdf-page-background: var(--embedpdf-host-page-background, #ffffff);
+  --epdf-page-shadow: var(--embedpdf-host-page-shadow, 0 6px 18px rgb(0 0 0 / 0.18));
+  --epdf-tooltip: var(--embedpdf-host-tooltip, var(--epdf-text));
+  --epdf-tooltip-text: var(--embedpdf-host-tooltip-text, var(--epdf-surface));
+  --epdf-radius: var(--embedpdf-host-radius, 6px);
+  --epdf-font: var(
+    --embedpdf-host-font,
+    ui-sans-serif,
+    system-ui,
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Segoe UI Symbol',
+    'Noto Color Emoji'
+  );
+  --epdf-scrollbar-thumb: var(
+    --embedpdf-host-scrollbar-thumb,
+    color-mix(in srgb, var(--epdf-text) 35%, transparent)
+  );
+  --epdf-toolbar-surface: var(--embedpdf-host-toolbar-surface, var(--epdf-surface-raised));
+  --epdf-toolbar-border: var(--embedpdf-host-toolbar-border, var(--epdf-border));
+  --epdf-toolbar-active: var(
+    --embedpdf-host-toolbar-active,
+    color-mix(in srgb, var(--epdf-hover) 90%, var(--epdf-text))
+  );
+  --embedpdf-accent-tint: color-mix(in srgb, var(--epdf-accent) 8%, var(--epdf-surface));
+}
+
+.dark {
+  --epdf-accent: var(--embedpdf-host-accent, #60a5fa);
+  --epdf-background: var(--embedpdf-host-background, #111827);
+  --epdf-surface: var(--embedpdf-host-surface, #1f2937);
+  --embedpdf-surface-raised: var(--embedpdf-host-surface-raised, #1f2937);
+  --epdf-text: var(--embedpdf-host-text, #f9fafb);
+  --epdf-text-muted: var(--embedpdf-host-text-muted, #9ca3af);
+  --epdf-border: var(--embedpdf-host-border, #4b5563);
+  --epdf-hover: var(--embedpdf-host-hover, #374151);
+  --epdf-canvas: var(--embedpdf-host-canvas, #0d1117);
+  --epdf-tooltip: var(--embedpdf-host-tooltip, var(--epdf-text));
+  --epdf-tooltip-text: var(--embedpdf-host-tooltip-text, var(--epdf-surface));
+  --epdf-scrollbar-thumb: var(
+    --embedpdf-host-scrollbar-thumb,
+    color-mix(in srgb, var(--epdf-text) 28%, transparent)
+  );
+  --embedpdf-accent-tint: color-mix(in srgb, var(--epdf-accent) 25%, var(--epdf-surface));
+}
+
+@theme inline {
+  --color-app: var(--epdf-background);
+  --color-surface: var(--epdf-surface);
+  --color-surface-alt: color-mix(in srgb, var(--epdf-surface), var(--epdf-text) 6%);
+  --color-elevated: var(--epdf-surface-raised);
+  --color-fg: var(--epdf-text);
+  --color-fg-secondary: color-mix(in srgb, var(--epdf-text) 65%, var(--epdf-text-muted));
+  --color-fg-muted: var(--epdf-text-muted);
+  --color-fg-disabled: color-mix(in srgb, var(--epdf-text-muted) 60%, var(--epdf-surface));
+  --color-on-accent: var(--epdf-surface);
+  --color-border: var(--epdf-border);
+  --color-border-subtle: color-mix(in srgb, var(--epdf-border) 50%, var(--epdf-surface));
+  --color-border-strong: color-mix(in srgb, var(--epdf-border) 75%, var(--epdf-text));
+  --color-accent: var(--epdf-accent);
+  --color-accent-hover: color-mix(in srgb, var(--epdf-accent) 80%, black);
+  --color-accent-active: color-mix(in srgb, var(--epdf-accent) 65%, black);
+  --color-accent-light: var(--embedpdf-accent-tint);
+  --color-hover: var(--epdf-hover);
+  --color-active: color-mix(in srgb, var(--epdf-hover) 90%, var(--epdf-text));
+  --color-selected: var(--embedpdf-accent-tint);
+  --color-canvas: var(--epdf-canvas);
+  --color-tooltip: var(--epdf-tooltip);
+  --color-tooltip-fg: var(--epdf-tooltip-text);
+
+  --radius: calc(var(--epdf-radius) * 2 / 3);
+  --radius-xs: calc(var(--epdf-radius) / 2);
+  --radius-sm: calc(var(--epdf-radius) * 2 / 3);
+  --radius-md: var(--epdf-radius);
+  --radius-lg: calc(var(--epdf-radius) * 4 / 3);
+  --radius-xl: calc(var(--epdf-radius) * 2);
+  --radius-2xl: calc(var(--epdf-radius) * 8 / 3);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--epdf-font);
+  color: var(--epdf-text);
+  background: var(--epdf-background);
+  overflow: hidden;
+}
+
+/* Touch adaptation from EmbedPDF styles.css */
+[data-touch] [role='toolbar'] button,
+[data-touch] [role='tab'],
+[data-touch] [data-epdf-panel-header] button {
+  min-height: 44px;
+}
+[data-touch] [role='toolbar'] button,
+[data-touch] [data-epdf-panel-header] button {
+  min-width: 44px;
+}
+
+/* Clean custom scrollbars using EmbedPDF token */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--epdf-scrollbar-thumb);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--epdf-text-muted);
+}
+
+/* Active button / tab states matching EmbedPDF toolbar.tsx BTN_ACTIVE / TAB_ACTIVE */
+.epdf-btn {
+  display: flex;
+  height: 2rem;
+  width: auto;
+  min-width: 2rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--epdf-radius);
+  padding: 5px;
+  color: var(--epdf-text);
+  transition: color 150ms, background-color 150ms, box-shadow 150ms;
+}
+.epdf-btn:hover:not(:disabled) {
+  background: var(--epdf-hover);
+  box-shadow: inset 0 0 0 1px var(--epdf-accent);
+}
+.epdf-btn.active {
+  border: none;
+  background: var(--embedpdf-accent-tint);
+  color: var(--epdf-accent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 0 0 1px var(--epdf-accent);
+}
+.epdf-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.epdf-tab {
+  display: flex;
+  height: 2rem;
+  min-width: 2rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 4px 10px;
+  font-size: 0.875rem;
+  color: var(--epdf-text);
+  transition: color 150ms, border-color 150ms;
+}
+.epdf-tab:hover {
+  color: var(--epdf-text);
+  border-bottom-color: var(--epdf-text-muted);
+}
+.epdf-tab.active {
+  border-bottom-color: var(--epdf-accent);
+  color: var(--epdf-accent);
+}
+.epdf-tab.active:hover {
+  border-bottom-color: var(--epdf-accent);
+}
+
+/* PDF Stage & Layers (pdf.js + ink canvas) */
+
+.page-card {
+  position: relative;
+  background: var(--epdf-page-background);
+  box-shadow: var(--epdf-page-shadow);
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+  contain: layout style paint;
+}
+
+.pdf-canvas {
+  display: block;
+  position: relative;
+  z-index: 1;
+}
+
+/* Official PDF.js .textLayer rules (pdfjs-dist/web/pdf_viewer.css, Apache-2.0) */
+.textLayer,
+.text-layer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 2;
+  user-select: text;
+  -webkit-user-select: text;
+  pointer-events: none;
+}
+
+.textLayer.selectable,
+.text-layer.selectable {
+  pointer-events: auto;
+}
+
+.textLayer.selectable:not(.annotate-pen-pass),
+.text-layer.selectable:not(.annotate-pen-pass) {
+  touch-action: pan-x pan-y;
+}
+
+.textLayer.annotate-pen-pass,
+.text-layer.annotate-pen-pass {
+  touch-action: none;
+}
+
+.textLayer :is(span, br),
+.text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent),
+.text-layer > :not(.markedContent),
+.text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+
+.textLayer span.markedContent,
+.text-layer span.markedContent {
+  top: 0;
+  height: 0;
+}
+
+.textLayer span[role='img'],
+.text-layer span[role='img'] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.textLayer ::selection,
+.text-layer ::selection {
+  background: color-mix(in srgb, var(--epdf-accent) 30%, transparent);
+  color: transparent;
+}
+
+.textLayer br::selection,
+.text-layer br::selection {
+  background: transparent;
+}
+
+.textLayer .endOfContent,
+.text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.textLayer.selecting .endOfContent,
+.text-layer.selecting .endOfContent {
+  top: 0;
+}
+
+/* Search highlight overlay layer */
+.search-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.search-hit {
+  position: absolute;
+  background: rgb(250 204 21 / 0.42);
+  border-radius: 2px;
+}
+
+.search-hit.active {
+  background: rgb(249 115 22 / 0.55);
+  outline: 1.5px solid #ea580c;
+}
+
+.ink-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  touch-action: none;
+}
+
+.ink-live-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+#pages-wrapper.mode-passthrough .ink-canvas,
+.ink-canvas.passthrough {
+  pointer-events: none;
+}
+
+#pages-wrapper.mode-pen-only .ink-canvas,
+.ink-canvas.pen-only-touch {
+  touch-action: pan-x pan-y;
+}
+
+#pages-wrapper.mode-passthrough .textLayer,
+#pages-wrapper.mode-passthrough .text-layer {
+  pointer-events: auto;
+}
+
+#pages-wrapper.mode-passthrough:not(.mode-annotate-pen-pass) .textLayer,
+#pages-wrapper.mode-passthrough:not(.mode-annotate-pen-pass) .text-layer {
+  touch-action: pan-x pan-y;
+}
+
+#pages-wrapper.mode-annotate-pen-pass .textLayer,
+#pages-wrapper.mode-annotate-pen-pass .text-layer {
+  touch-action: none;
+}
+
+.floating-text-input {
+  position: absolute;
+  z-index: 20;
+  min-width: 140px;
+  min-height: 30px;
+  padding: 5px 7px;
+  background: color-mix(in srgb, var(--epdf-surface-raised) 96%, transparent);
+  border: 1.5px dashed var(--epdf-accent);
+  border-radius: var(--epdf-radius);
+  color: #111827;
+  font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+  outline: none;
+  resize: both;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.16);
+}
+
+/* Collapsible Sidebar Thumbnails & Outline */
+.epdf-sidebar {
+  width: 240px;
+  transition: width 160ms ease, opacity 120ms ease;
+}
+.epdf-sidebar.collapsed {
+  width: 0;
+  border-inline-end-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.thumb-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  margin-bottom: 8px;
+  border-radius: var(--epdf-radius);
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+.thumb-item:hover {
+  background: var(--epdf-hover);
+}
+.thumb-item.active {
+  border-color: var(--epdf-accent);
+  background: var(--embedpdf-accent-tint);
+}
+.thumb-canvas {
+  display: block;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.14);
+  border-radius: 2px;
+}
+.thumb-label {
+  font-size: 11px;
+  color: var(--epdf-text-muted);
+}
+.outline-item {
+  padding: 5px 8px;
+  border-radius: var(--epdf-radius);
+  font-size: 12px;
+  color: var(--epdf-text);
+  cursor: pointer;
+  line-height: 1.4;
+}
+.outline-item:hover {
+  background: var(--epdf-hover);
+  color: var(--epdf-accent);
+}
+.outline-empty {
+  font-size: 12px;
+  color: var(--epdf-text-muted);
+  text-align: center;
+  margin-top: 24px;
+}
+
+/* Selection Translator Card (matching EmbedPDF bg-elevated / border-border-subtle / shadow-xl) */
+.trans-trigger-group {
+  position: fixed;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.trans-trigger-group.hidden,
+.epdf-btn.hidden {
+  display: none;
+}
+
+.trans-trigger-pill {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--epdf-radius);
+  border: 1px solid color-mix(in srgb, var(--epdf-accent) 45%, transparent);
+  background: var(--epdf-accent);
+  color: var(--epdf-surface);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+}
+
+.trans-highlight-pill {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--epdf-radius);
+  border: 1px solid rgb(217 119 6 / 0.45);
+  background: #fef08a;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+}
+.trans-highlight-pill:hover {
+  background: #fde047;
+}
+
+.trans-card {
+  position: fixed;
+  z-index: 130;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  background: var(--epdf-surface-raised);
+  border: 1px solid var(--epdf-border);
+  border-radius: calc(var(--epdf-radius) * 4 / 3);
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.12), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  padding: 12px 14px;
+  color: var(--epdf-text);
+}
+
+.trans-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.trans-word-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trans-word {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--epdf-text);
+}
+.trans-phonetic {
+  font-size: 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--epdf-text-muted);
+}
+.trans-speak-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0 2px;
+}
+.trans-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--epdf-text);
+}
+.trans-badge {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--embedpdf-accent-tint);
+  color: var(--epdf-accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.trans-badge-offline {
+  background: color-mix(in srgb, #10b981 15%, transparent);
+  color: #10b981;
+}
+.trans-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.trans-stars {
+  color: #f59e0b;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.trans-tag {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--epdf-border);
+  background: var(--epdf-background);
+  color: var(--epdf-text-muted);
+}
+.trans-body {
+  font-size: 12.5px;
+  line-height: 1.55;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.trans-zh-line {
+  font-weight: 500;
+  color: var(--epdf-text);
+  margin-bottom: 2px;
+}
+.trans-zh-sub {
+  font-size: 12px;
+  color: var(--epdf-text-muted);
+}
+.trans-en-block {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--epdf-border);
+  font-size: 11.5px;
+  color: var(--epdf-text-muted);
+}
+.trans-lemma {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--epdf-accent);
+}
+.trans-sentence-zh {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--epdf-text);
+  margin-bottom: 6px;
+}
+.trans-sentence-src {
+  font-size: 11.5px;
+  color: var(--epdf-text-muted);
+  border-left: 2px solid var(--epdf-border);
+  padding-left: 8px;
+}
+.trans-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #f59e0b;
+}
+.trans-loading, .trans-err {
+  font-size: 12px;
+  color: var(--epdf-text-muted);
+  padding: 6px 0;
+}
+.trans-err {
+  color: #ef4444;
+}
+.trans-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--epdf-border);
+}
+.trans-action-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--epdf-radius);
+  border: 1px solid var(--epdf-border);
+  background: var(--epdf-surface);
+  color: var(--epdf-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.trans-action-btn:hover {
+  background: var(--epdf-hover);
+}
+.trans-action-primary {
+  background: var(--epdf-accent);
+  border-color: var(--epdf-accent);
+  color: var(--epdf-surface);
+  font-weight: 600;
+}
+
+/* PDF.js AnnotationLayer (hyperlinks & internal destinations) */
+.annotationLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+  z-index: 4;
+}
+.annotationLayer section {
+  position: absolute;
+  text-align: initial;
+  pointer-events: none;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+}
+#pages-wrapper.mode-passthrough .annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton) {
+  pointer-events: auto;
+}
+#pages-wrapper .textLayer.selecting ~ .annotationLayer section,
+#pages-wrapper .text-layer.selecting ~ .annotationLayer section {
+  pointer-events: none;
+}
+#pages-wrapper.mode-text-highlight .annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton) > a {
+  cursor: text;
+}
+.annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton) > a {
+  position: absolute;
+  font-size: 1em;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  -webkit-user-drag: none;
+}
+.annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton):not(.hasBorder) > a:hover {
+  opacity: 0.22;
+  background-color: rgb(59 130 246);
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 0.35);
+  border-radius: 3px;
+}
+.annotationLayer .linkAnnotation.hasBorder:hover {
+  background-color: rgb(59 130 246 / 0.16);
+}
+
+/* Lasso floating action bar & Sidebar annotations list */
+.lasso-action-bar {
+  position: absolute;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--epdf-radius);
+  border: 1px solid var(--epdf-border);
+  background: var(--epdf-surface-raised);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  white-space: nowrap;
+}
+.lasso-action-bar.hidden {
+  display: none;
+}
+.lasso-color-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--epdf-border-strong);
+  cursor: pointer;
+}
+.lasso-del-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid rgb(239 68 68 / 0.4);
+  background: rgb(239 68 68 / 0.1);
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lasso-del-btn:hover {
+  background: rgb(239 68 68 / 0.2);
+}
+
+.annot-page-hdr {
+  margin: 10px 0 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--epdf-text-muted);
+}
+.annot-list-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-radius: var(--epdf-radius);
+  border: 1px solid var(--epdf-border-subtle);
+  background: var(--epdf-surface);
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+.annot-list-item:hover {
+  background: var(--epdf-hover);
+  border-color: var(--epdf-accent);
+}
+.annot-item-main {
+  min-width: 0;
+  flex: 1;
+}
+.annot-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--epdf-text-muted);
+  margin-bottom: 2px;
+}
+.annot-color-bar {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.annot-item-text {
+  font-size: 12px;
+  color: var(--epdf-text);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.annot-item-del {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--epdf-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.annot-item-del:hover {
+  color: #dc2626;
+  background: rgb(239 68 68 / 0.12);
+}
