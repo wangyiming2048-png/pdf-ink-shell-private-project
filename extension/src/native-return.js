@@ -1,11 +1,14 @@
 (() => {
-  if (window.__PDF_INK_BRIDGE_VIEWER__ || document.getElementById('pdf-ink-bridge-native-pill')) {
+  const isViewerShellDom =
+    Boolean(document.querySelector('meta[name="chrome-pdf-ink-bridge"][content="1"]')) ||
+    new URLSearchParams(window.location.search).get('inkbridge') === '1';
+  if (window.__PDF_INK_BRIDGE_VIEWER__ || isViewerShellDom || document.getElementById('pdf-ink-bridge-native-pill')) {
     return;
   }
 
   const isPdfDoc =
     document.contentType === 'application/pdf' ||
-    /\.pdf(?:[?#]|$)/i.test(window.location.href);
+    /\.pdf$/i.test(window.location.pathname);
   if (!isPdfDoc) return;
 
   const host = document.createElement('div');

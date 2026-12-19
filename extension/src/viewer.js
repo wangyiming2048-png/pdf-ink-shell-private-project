@@ -260,6 +260,7 @@ function setSaveState(dotClass, pillText, pillTone = '') {
         : 'bg-fg-muted';
   els.saveDot.className = `h-2 w-2 shrink-0 rounded-full ${dotColor}`;
   if (pillText !== null) {
+    els.saveDot.title = pillText;
     els.ecdictPill.textContent = pillText;
     const toneClass = pillTone === 'ok'
       ? 'text-emerald-600 dark:text-emerald-400 border-emerald-500/35'
@@ -268,7 +269,7 @@ function setSaveState(dotClass, pillText, pillTone = '') {
         : pillTone === 'err'
           ? 'text-red-600 dark:text-red-400 border-red-500/35'
           : 'text-fg-muted border-border';
-    els.ecdictPill.className = `hidden sm:inline-flex items-center rounded-full border bg-app px-2.5 py-0.5 text-[11px] whitespace-nowrap ${toneClass}`;
+    els.ecdictPill.className = `hidden xl:inline-flex shrink-0 items-center rounded-full border bg-app px-2.5 py-0.5 text-[11px] whitespace-nowrap ${toneClass}`;
   }
 }
 

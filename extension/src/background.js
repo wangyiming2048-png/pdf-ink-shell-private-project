@@ -249,10 +249,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'OPEN_INK_VIEWER') {
     (async () => {
       const tabId = message.tabId || sender.tab?.id;
-      const targetUrl = message.fileUrl || sender.tab?.url;
+      let targetUrl = message.fileUrl || sender.tab?.url;
       if (!tabId || !targetUrl) {
         sendResponse({ ok: false, error: 'Missing tabId or fileUrl' });
         return;
+      }
+      try {
+        const parsed = new URL(targetUrl);
+        if (parsed.searchParams.get('inkbridge') === '1' && parsed.searchParams.get('file')) {
+          targetUrl = parsed.searchParams.get('file');
+        }
+      } catch {
+        // ignore invalid URL wrapper
       }
       const viewerUrl = await buildInkViewerUrl(targetUrl, message.page);
       await chrome.tabs.update(tabId, { url: viewerUrl });

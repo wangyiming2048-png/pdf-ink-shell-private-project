@@ -166,12 +166,14 @@ body {
 /* Active button / tab states matching EmbedPDF toolbar.tsx BTN_ACTIVE / TAB_ACTIVE */
 .epdf-btn {
   display: flex;
+  flex-shrink: 0;
   height: 2rem;
   width: auto;
   min-width: 2rem;
   cursor: pointer;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
   border-radius: var(--epdf-radius);
   padding: 5px;
   color: var(--epdf-text);
@@ -194,11 +196,13 @@ body {
 
 .epdf-tab {
   display: flex;
+  flex-shrink: 0;
   height: 2rem;
   min-width: 2rem;
   cursor: pointer;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
   border-radius: 0;
   border-bottom: 2px solid transparent;
   padding: 4px 10px;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pdf-ink-bridge-shell-v3';
+const CACHE_NAME = 'pdf-ink-bridge-shell-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
