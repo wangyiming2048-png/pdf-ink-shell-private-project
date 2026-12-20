@@ -5,7 +5,7 @@ import {
   PDFName,
   PDFNumber,
   PDFString
-} from 'pdf-lib';
+} from '@cantoo/pdf-lib';
 import { getStroke } from 'perfect-freehand';
 import { mapPressure, unscaledOutlineOf } from './brainotes-stroke.js';
 
@@ -106,15 +106,26 @@ function rgbArrayToHex(colorArr) {
   return `#${comps.join('')}`;
 }
 
+async function loadPdfDocument(pdfBytes) {
+  try {
+    return await PDFDocument.load(pdfBytes, {
+      password: '',
+      updateMetadata: false
+    });
+  } catch {
+    return PDFDocument.load(pdfBytes, {
+      ignoreEncryption: true,
+      updateMetadata: false
+    });
+  }
+}
+
 /**
  * Inspect existing /Ink, /FreeText, and /Highlight annotations on each page so
  * the eraser and Annotations sidebar work consistently even on rotated pages.
  */
 export async function listExistingAnnotations(pdfBytes) {
-  const pdfDoc = await PDFDocument.load(pdfBytes, {
-    ignoreEncryption: true,
-    updateMetadata: false
-  });
+  const pdfDoc = await loadPdfDocument(pdfBytes);
   const pages = pdfDoc.getPages();
   const result = [];
 
@@ -189,10 +200,7 @@ export async function applyAnnotationsToPdf(originalPdfBytes, changes) {
     deletedAnnotIndicesByPage = {}
   } = changes || {};
 
-  const pdfDoc = await PDFDocument.load(originalPdfBytes, {
-    ignoreEncryption: true,
-    updateMetadata: false
-  });
+  const pdfDoc = await loadPdfDocument(originalPdfBytes);
   const pages = pdfDoc.getPages();
 
   // 1. Remove erased pre-existing annotations (descending order per page)

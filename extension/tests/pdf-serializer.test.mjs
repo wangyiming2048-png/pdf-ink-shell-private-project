@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { degrees, PDFArray, PDFDocument, PDFHexString, PDFName } from 'pdf-lib';
+import { degrees, PDFArray, PDFDocument, PDFHexString, PDFName } from '@cantoo/pdf-lib';
 import {
   applyAnnotationsToPdf,
   listExistingAnnotations
@@ -152,4 +152,35 @@ test('maps visual coordinates accurately on /Rotate 90, 180, 270 pages', async (
   }
   const ft0 = listed[0].find((a) => a.subtype === 'FreeText');
   assert.ok(ft0 && Math.abs(ft0.visRect[0] - 50) < 0.2 && Math.abs(ft0.visRect[1] - 100) < 0.2);
+});
+
+test('decrypts owner-locked empty-password PDF and writes /Ink annotations cleanly', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  await doc.encrypt({
+    userPassword: '',
+    ownerPassword: 'owner-secret-password',
+    permissions: { printing: 'highResolution', modifying: false, copying: false, annotating: false }
+  });
+  const encryptedPdf = await doc.save();
+
+  const listedBefore = await listExistingAnnotations(encryptedPdf);
+  assert.equal(listedBefore.length, 1);
+
+  const updated = await applyAnnotationsToPdf(encryptedPdf, {
+    addedStrokes: [
+      {
+        pageIndex: 0,
+        kind: 'pen',
+        color: '#000000',
+        size: 2,
+        opacity: 1,
+        points: [[80, 120, 0.5], [160, 140, 0.6]]
+      }
+    ]
+  });
+
+  const listedAfter = await listExistingAnnotations(updated);
+  assert.equal(listedAfter[0].length, 1);
+  assert.equal(listedAfter[0][0].subtype, 'Ink');
 });

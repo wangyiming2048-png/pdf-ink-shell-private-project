@@ -1975,7 +1975,11 @@ async function loadPdfFromBytes(bytes, opts = {}) {
   state.thumbsRendered = false;
   state.navHistoryStack = [];
   syncNavBackBtn();
-  state.existingAnnotsByPage = await listExistingAnnotations(bytes);
+  try {
+    state.existingAnnotsByPage = await listExistingAnnotations(bytes);
+  } catch {
+    state.existingAnnotsByPage = [];
+  }
   const loadingTask = pdfjsLib.getDocument({ data: bytes.slice(0) });
   state.pdfDoc = await loadingTask.promise;
   await renderAllPages(opts);
@@ -2540,22 +2544,24 @@ async function init() {
     return;
   }
 
+  let bytes = null;
   try {
     const decodedName = decodeURIComponent(state.fileUrl.split('/').pop() || 'PDF');
     els.docName.textContent = decodedName;
     els.docName.title = decodedName;
     document.title = `${decodedName} - PDF Ink Bridge`;
-    const bytes = await fetchLocalPdfBytes(state.fileUrl);
+    bytes = await fetchLocalPdfBytes(state.fileUrl);
     await loadPdfFromBytes(bytes);
     if (Number.isFinite(requestedPage) && requestedPage > 1) {
       jumpToPage(requestedPage, { behavior: 'auto', recordHistory: false });
     }
   } catch (err) {
+    const isReadErr = !bytes;
     els.pagesWrapper.innerHTML = `
       <div class="border-border bg-surface mx-auto my-16 max-w-lg rounded-xl border p-7 text-center leading-relaxed shadow">
-        <h2 class="mb-2 text-lg font-semibold text-red-500">无法读取本地 PDF 文件</h2>
+        <h2 class="mb-2 text-lg font-semibold text-red-500">${isReadErr ? '无法读取本地 PDF 文件' : 'PDF 解析失败'}</h2>
         <p class="text-fg text-sm">${err.message}</p>
-        <p class="text-fg-muted mt-1 text-sm">请检查是否已在 <code class="bg-hover rounded px-1">chrome://extensions</code> → 详细信息中开启 <strong class="text-fg">“允许访问文件网址 (Allow access to file URLs)”</strong>。</p>
+        <p class="text-fg-muted mt-1 text-sm">${isReadErr ? '请检查是否已在 <code class="bg-hover rounded px-1">chrome://extensions</code> → 详细信息中开启 <strong class="text-fg">“允许访问文件网址 (Allow access to file URLs)”</strong>。' : '该 PDF 可能存在非标准加密或损坏结构。'}</p>
       </div>
     `;
   }
