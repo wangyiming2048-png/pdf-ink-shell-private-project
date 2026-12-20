@@ -19,6 +19,8 @@ export class TouchZoomController {
     this.flingRaf = null;
     this.pendingZoomFrame = null;
     this.pendingZoomTarget = null;
+    this.pendingPanX = 0;
+    this.pendingPanY = 0;
     this._bindEvents();
   }
 
@@ -38,13 +40,24 @@ export class TouchZoomController {
     this.touchCancelers.clear();
   }
 
-  scheduleZoom(nextScale, ax, ay) {
+  scheduleZoom(nextScale, ax, ay, panDx = 0, panDy = 0) {
     this.pendingZoomTarget = { nextScale, ax, ay };
+    this.pendingPanX += panDx;
+    this.pendingPanY += panDy;
     if (this.pendingZoomFrame !== null) return;
     this.pendingZoomFrame = requestAnimationFrame(() => {
       this.pendingZoomFrame = null;
       const req = this.pendingZoomTarget;
+      const dx = this.pendingPanX;
+      const dy = this.pendingPanY;
       this.pendingZoomTarget = null;
+      this.pendingPanX = 0;
+      this.pendingPanY = 0;
+      const { viewerContainer: vc } = this.opts;
+      if (dx || dy) {
+        vc.scrollLeft = Math.max(0, vc.scrollLeft - dx);
+        vc.scrollTop = Math.max(0, vc.scrollTop - dy);
+      }
       if (req) this.opts.zoomToScale(req.nextScale, req.ax, req.ay);
     });
   }
@@ -106,11 +119,14 @@ export class TouchZoomController {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       if (!vc.contains(e.target) && e.target !== vc) return;
-      const dy = e.deltaY;
+      let dy = e.deltaY;
       if (!dy) return;
+      if (e.deltaMode === 1) dy *= 24;
+      else if (e.deltaMode === 2) dy *= 120;
       const baseScale = this.pendingZoomTarget ? this.pendingZoomTarget.nextScale : state.scale;
-      const factor = Math.exp(-dy * (Math.abs(dy) < 50 ? 0.01 : 0.002));
-      this.scheduleZoom(baseScale * factor, e.clientX, e.clientY);
+      // Smooth monotonic exponential step without cliff discontinuities across touchpad pinch vs discrete wheel
+      const step = (-dy * 0.0045) / (1 + Math.abs(dy) * 0.012);
+      this.scheduleZoom(baseScale * Math.exp(step), e.clientX, e.clientY);
     }, { passive: false });
 
     vc.addEventListener('pointerdown', (e) => {
@@ -231,9 +247,15 @@ export class TouchZoomController {
         };
         return;
       }
-      vc.scrollLeft = Math.max(0, vc.scrollLeft - (m.midX - this.pinchGesture.prevMidX));
-      vc.scrollTop = Math.max(0, vc.scrollTop - (m.midY - this.pinchGesture.prevMidY));
-      this.scheduleZoom(this.pinchGesture.startScale * (m.dist / this.pinchGesture.startDist), m.midX, m.midY);
+      const panDx = m.midX - this.pinchGesture.prevMidX;
+      const panDy = m.midY - this.pinchGesture.prevMidY;
+      this.scheduleZoom(
+        this.pinchGesture.startScale * (m.dist / this.pinchGesture.startDist),
+        m.midX,
+        m.midY,
+        panDx,
+        panDy
+      );
       this.pinchGesture.prevMidX = m.midX;
       this.pinchGesture.prevMidY = m.midY;
     }, { passive: false });

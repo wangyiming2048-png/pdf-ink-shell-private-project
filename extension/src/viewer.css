@@ -234,6 +234,10 @@ body {
   contain: layout style paint;
 }
 
+#pages-wrapper.zoom-previewing .page-card:not([data-mounted="1"]) {
+  visibility: hidden;
+}
+
 .pdf-canvas {
   display: block;
   position: relative;

@@ -148,9 +148,16 @@ function saveUserPrefs() {
   }
 }
 
+const PAGE_GAP_PX = 16;
 let zoomEpoch = 0;
 let zoomRenderTimer = null;
 let committedScale = DEFAULT_SCALE;
+let zoomPreviewActive = false;
+let previewBaseScale = DEFAULT_SCALE;
+let previewMaxBaseW = 0;
+let previewSumBaseH = 0;
+const previewBaseLefts = new Map();
+const previewBaseTops = new Map();
 
 const mountedPages = new Set();
 let pageObserver = null;
@@ -175,6 +182,7 @@ const els = {
   docName: document.getElementById('doc-name'),
   modeView: document.getElementById('mode-view'),
   modeAnnotate: document.getElementById('mode-annotate'),
+  zoomSizer: document.getElementById('zoom-sizer'),
   pagesWrapper: document.getElementById('pages-wrapper'),
   viewerContainer: document.getElementById('viewer-container'),
   btnSave: document.getElementById('btn-save'),
@@ -1422,6 +1430,10 @@ function unmountPage(pv) {
   pv.textRenderedScale = 0;
   pv.annotRenderedScale = 0;
   pv.mounted = false;
+  delete pv.card.dataset.mounted;
+  pv.card.style.transform = '';
+  pv.card.style.transformOrigin = '';
+  pv.card.style.willChange = '';
   mountedPages.delete(pv);
   try { pv.page.cleanup(); } catch { /* ignore */ }
 }
@@ -1505,8 +1517,12 @@ function mountPage(pv) {
   }
 
   pv.mounted = true;
+  pv.card.dataset.mounted = '1';
   mountedPages.add(pv);
   touchPageLru(pv);
+  if (zoomPreviewActive) {
+    applyPreviewTransformForCard(pv, state.scale);
+  }
 
   syncPageModeClasses(pv);
   redrawDryInk(pv.pageIndex);
@@ -1639,7 +1655,7 @@ async function renderMountedPage(pv, epoch, targetScale) {
 }
 
 function pumpRenderQueue(epoch = zoomEpoch) {
-  if (epoch !== zoomEpoch) return;
+  if (epoch !== zoomEpoch || zoomPreviewActive) return;
   const targetScale = committedScale;
   while (activeRenderCount < MAX_CONCURRENT_RENDERS) {
     const vcRect = els.viewerContainer.getBoundingClientRect();
@@ -1667,7 +1683,7 @@ function pumpRenderQueue(epoch = zoomEpoch) {
       })
       .finally(() => {
         activeRenderCount -= 1;
-        if (epoch === zoomEpoch) {
+        if (epoch === zoomEpoch && !zoomPreviewActive) {
           pumpRenderQueue(epoch);
         }
       });
@@ -1686,12 +1702,20 @@ async function renderAllPages(opts = {}) {
   }
   for (const pv of [...mountedPages]) unmountPage(pv);
   mountedPages.clear();
+  els.zoomSizer.style.width = '';
+  els.zoomSizer.style.height = '';
+  els.zoomSizer.style.overflow = '';
   els.pagesWrapper.style.width = '';
   els.pagesWrapper.style.height = '';
   els.pagesWrapper.style.transform = '';
   els.pagesWrapper.style.transformOrigin = '';
   els.pagesWrapper.classList.remove('zoom-previewing');
+  zoomPreviewActive = false;
   committedScale = state.scale;
+  previewMaxBaseW = 0;
+  previewSumBaseH = 0;
+  previewBaseLefts.clear();
+  previewBaseTops.clear();
 
   els.pagesWrapper.innerHTML = '';
   state.pageViews = [];
@@ -1757,6 +1781,8 @@ async function renderAllPages(opts = {}) {
         lastUsed: 0
       };
       state.pageViews.push(pv);
+      if (baseViewport.width > previewMaxBaseW) previewMaxBaseW = baseViewport.width;
+      previewSumBaseH += baseViewport.height;
       attachInkHandlers(pageIndex, card);
     }
   }
@@ -1815,20 +1841,80 @@ async function renderAllPages(opts = {}) {
   }
 }
 
+function computePreviewTops(scale) {
+  const tops = new Float64Array(state.pageViews.length);
+  let y = 0;
+  for (let i = 0; i < state.pageViews.length; i += 1) {
+    tops[i] = y;
+    y += state.pageViews[i].baseHeight * scale + PAGE_GAP_PX;
+  }
+  return tops;
+}
+
+function applyPreviewTransformForCard(pv, targetScale) {
+  const x0 = previewBaseLefts.get(pv.pageIndex);
+  const y0 = previewBaseTops.get(pv.pageIndex);
+  if (x0 === undefined || y0 === undefined || previewBaseScale <= 0) return;
+  const ratio = targetScale / previewBaseScale;
+  const totalW = previewMaxBaseW * targetScale;
+  const x1 = (totalW - pv.baseWidth * targetScale) / 2;
+  let y1 = 0;
+  for (let i = 0; i < pv.pageIndex; i += 1) {
+    y1 += state.pageViews[i].baseHeight * targetScale + PAGE_GAP_PX;
+  }
+  pv.card.style.transformOrigin = '0 0';
+  pv.card.style.willChange = 'transform';
+  pv.card.style.transform = `translate3d(${x1 - x0}px, ${y1 - y0}px, 0) scale(${ratio})`;
+}
+
 function commitZoomScale(epoch) {
   clearTimeout(zoomRenderTimer);
   zoomRenderTimer = setTimeout(() => {
     if (epoch !== zoomEpoch || !state.pdfDoc || !state.pageViews.length) return;
+    const vc = els.viewerContainer;
+    const prevLeft = vc.scrollLeft;
+    const prevTop = vc.scrollTop;
     const targetScale = state.scale;
+    zoomPreviewActive = false;
     committedScale = targetScale;
 
+    els.pagesWrapper.classList.remove('zoom-previewing');
+    els.pagesWrapper.style.width = '';
+    els.pagesWrapper.style.height = '';
+    els.zoomSizer.style.width = '';
+    els.zoomSizer.style.height = '';
+    els.zoomSizer.style.overflow = '';
+
     for (const pv of state.pageViews) {
+      const nextW = pv.baseWidth * targetScale;
+      const nextH = pv.baseHeight * targetScale;
+      pv.cssWidth = nextW;
+      pv.cssHeight = nextH;
+      pv.card.style.transform = '';
+      pv.card.style.transformOrigin = '';
+      pv.card.style.willChange = '';
+      pv.card.style.width = `${nextW}px`;
+      pv.card.style.height = `${nextH}px`;
+      pv.card.style.setProperty('--scale-factor', String(targetScale));
+
       if (!pv.mounted) {
         pv.renderedScale = 0;
         continue;
       }
-      const nextW = pv.baseWidth * targetScale;
-      const nextH = pv.baseHeight * targetScale;
+      if (pv.pdfCanvas) {
+        pv.pdfCanvas.style.width = `${nextW}px`;
+        pv.pdfCanvas.style.height = `${nextH}px`;
+      }
+      if (pv.textLayer && pv.textRenderedScale > 0) {
+        const k = targetScale / pv.textRenderedScale;
+        pv.textLayer.style.transformOrigin = '0 0';
+        pv.textLayer.style.transform = Math.abs(k - 1) > 0.002 ? `scale(${k})` : '';
+      }
+      if (pv.annotLayer && pv.annotRenderedScale > 0) {
+        const kA = targetScale / pv.annotRenderedScale;
+        pv.annotLayer.style.transformOrigin = '0 0';
+        pv.annotLayer.style.transform = Math.abs(kA - 1) > 0.002 ? `scale(${kA})` : '';
+      }
       const nextDpr = getClampedDpr(nextW, nextH);
       const targetW = Math.max(1, Math.floor(nextW * nextDpr));
       const targetH = Math.max(1, Math.floor(nextH * nextDpr));
@@ -1849,13 +1935,16 @@ function commitZoomScale(epoch) {
       searchCtrl?.renderHitsForPage(pv);
     }
 
+    vc.scrollLeft = prevLeft;
+    vc.scrollTop = prevTop;
+
     if (lassoCtrl?.hasSelection()) {
       lassoCtrl.drawOverlay(lassoCtrl.getSelectedPageIndex());
       lassoCtrl.positionBar();
     }
 
     pumpRenderQueue(epoch);
-  }, 130);
+  }, 150);
 }
 
 function zoomToScale(rawNextScale, anchorClientX = null, anchorClientY = null) {
@@ -1868,88 +1957,85 @@ function zoomToScale(rawNextScale, anchorClientX = null, anchorClientY = null) {
 
   const vc = els.viewerContainer;
   const vcRect = vc.getBoundingClientRect();
+  const zsRect = els.zoomSizer.getBoundingClientRect();
   const ax = Number.isFinite(anchorClientX) ? anchorClientX : vcRect.left + vcRect.width / 2;
   const ay = Number.isFinite(anchorClientY) ? anchorClientY : vcRect.top + vcRect.height / 2;
 
-  // Binary search page containing or closest to ay (O(log N) layout reads)
+  const prevScale = state.scale;
+  const n = state.pageViews.length;
+  const prevTops = computePreviewTops(prevScale);
+  const prevTotalW = Math.max(1, previewMaxBaseW * prevScale);
+  const relSizerX = (ax - zsRect.left) / prevTotalW;
+  const localY = ay - zsRect.top;
+
+  // O(log N) pure-math binary search on page tops (zero DOM layout reads!)
   let lo = 0;
-  let hi = state.pageViews.length - 1;
-  let anchorPv = state.pageViews[0];
-  let bestDist = Infinity;
+  let hi = n - 1;
+  let anchorIdx = 0;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    const pv = state.pageViews[mid];
-    const r = pv.card.getBoundingClientRect();
-    if (ay >= r.top && ay <= r.bottom) {
-      anchorPv = pv;
+    const top = prevTops[mid];
+    const bot = top + state.pageViews[mid].baseHeight * prevScale + PAGE_GAP_PX;
+    if (localY >= top && localY <= bot) {
+      anchorIdx = mid;
       break;
     }
-    const d = Math.abs((r.top + r.bottom) / 2 - ay);
-    if (d < bestDist) {
-      bestDist = d;
-      anchorPv = pv;
+    if (localY < top) hi = mid - 1;
+    else {
+      anchorIdx = mid;
+      lo = mid + 1;
     }
-    if (ay < r.top) hi = mid - 1;
-    else lo = mid + 1;
   }
+  const anchorPv = state.pageViews[anchorIdx];
+  const anchorRelY = (localY - prevTops[anchorIdx]) / Math.max(1, anchorPv.baseHeight * prevScale);
 
-  let anchor = null;
-  if (anchorPv) {
-    const r = anchorPv.card.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) {
-      anchor = {
-        pv: anchorPv,
-        relX: (ax - r.left) / r.width,
-        relY: (ay - r.top) / r.height
-      };
+  if (!zoomPreviewActive) {
+    zoomPreviewActive = true;
+    previewBaseScale = committedScale;
+    previewBaseLefts.clear();
+    previewBaseTops.clear();
+    const baseTotalW = previewMaxBaseW * committedScale;
+    let baseY = 0;
+    for (const pv of state.pageViews) {
+      const w0 = pv.baseWidth * committedScale;
+      const h0 = pv.baseHeight * committedScale;
+      previewBaseLefts.set(pv.pageIndex, (baseTotalW - w0) / 2);
+      previewBaseTops.set(pv.pageIndex, baseY);
+      baseY += h0 + PAGE_GAP_PX;
     }
+    els.pagesWrapper.style.width = `${baseTotalW}px`;
+    els.pagesWrapper.style.height = `${Math.max(0, baseY - PAGE_GAP_PX)}px`;
+    els.pagesWrapper.classList.add('zoom-previewing');
   }
 
   state.scale = nextScale;
   els.zoomLabel.textContent = `${Math.round(nextScale * 100)}%`;
 
-  // Per-page resize prevents creating a giant 200k-px GPU layer on #pages-wrapper
-  for (const pv of state.pageViews) {
-    const nextW = pv.baseWidth * nextScale;
-    const nextH = pv.baseHeight * nextScale;
-    pv.cssWidth = nextW;
-    pv.cssHeight = nextH;
-    pv.card.style.width = `${nextW}px`;
-    pv.card.style.height = `${nextH}px`;
-    pv.card.style.setProperty('--scale-factor', String(nextScale));
-    if (pv.mounted) {
-      if (pv.pdfCanvas) {
-        pv.pdfCanvas.style.width = `${nextW}px`;
-        pv.pdfCanvas.style.height = `${nextH}px`;
-      }
-      if (pv.inkDryCanvas) {
-        pv.inkDryCanvas.style.width = `${nextW}px`;
-        pv.inkDryCanvas.style.height = `${nextH}px`;
-      }
-      if (pv.inkLiveCanvas) {
-        pv.inkLiveCanvas.style.width = `${nextW}px`;
-        pv.inkLiveCanvas.style.height = `${nextH}px`;
-      }
-      if (pv.textLayer && pv.textRenderedScale > 0) {
-        const k = nextScale / pv.textRenderedScale;
-        pv.textLayer.style.transformOrigin = '0 0';
-        pv.textLayer.style.transform = Math.abs(k - 1) > 0.002 ? `scale(${k})` : '';
-      }
-      if (pv.annotLayer && pv.annotRenderedScale > 0) {
-        const kA = nextScale / pv.annotRenderedScale;
-        pv.annotLayer.style.transformOrigin = '0 0';
-        pv.annotLayer.style.transform = Math.abs(kA - 1) > 0.002 ? `scale(${kA})` : '';
-      }
-    }
+  // Per-mounted-card GPU transform avoids BOTH 83-card layout reflow AND any 200k-px #pages-wrapper GPU layer
+  const nextTotalW = previewMaxBaseW * nextScale;
+  const nextTotalH = previewSumBaseH * nextScale + Math.max(0, n - 1) * PAGE_GAP_PX;
+  const ratio = nextScale / previewBaseScale;
+  els.zoomSizer.style.width = `${nextTotalW}px`;
+  els.zoomSizer.style.height = `${nextTotalH}px`;
+  els.zoomSizer.style.overflow = ratio < 1 ? 'hidden' : '';
+
+  const nextTops = computePreviewTops(nextScale);
+  for (const pv of mountedPages) {
+    const x0 = previewBaseLefts.get(pv.pageIndex);
+    const y0 = previewBaseTops.get(pv.pageIndex);
+    if (x0 === undefined || y0 === undefined) continue;
+    const x1 = (nextTotalW - pv.baseWidth * nextScale) / 2;
+    const y1 = nextTops[pv.pageIndex];
+    pv.card.style.transformOrigin = '0 0';
+    pv.card.style.willChange = 'transform';
+    pv.card.style.transform = `translate3d(${x1 - x0}px, ${y1 - y0}px, 0) scale(${ratio})`;
   }
 
-  if (anchor) {
-    const newR = anchor.pv.card.getBoundingClientRect();
-    const curTargetX = newR.left + anchor.relX * newR.width;
-    const curTargetY = newR.top + anchor.relY * newR.height;
-    vc.scrollLeft = Math.max(0, vc.scrollLeft + (curTargetX - ax));
-    vc.scrollTop = Math.max(0, vc.scrollTop + (curTargetY - ay));
-  }
+  const newZsRect = els.zoomSizer.getBoundingClientRect();
+  const targetInSizerX = relSizerX * nextTotalW;
+  const targetInSizerY = nextTops[anchorIdx] + anchorRelY * (anchorPv.baseHeight * nextScale);
+  vc.scrollLeft = Math.max(0, vc.scrollLeft + (newZsRect.left + targetInSizerX - ax));
+  vc.scrollTop = Math.max(0, vc.scrollTop + (newZsRect.top + targetInSizerY - ay));
 
   zoomEpoch += 1;
   commitZoomScale(zoomEpoch);
