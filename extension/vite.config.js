@@ -8,10 +8,16 @@ function postBuildArtifactsPlugin() {
     name: 'post-build-artifacts',
     closeBundle() {
       const distDir = resolve(__dirname, 'dist');
+      mkdirSync(distDir, { recursive: true });
       const workerSrc = resolve(__dirname, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs');
       if (existsSync(workerSrc)) {
-        mkdirSync(distDir, { recursive: true });
         copyFileSync(workerSrc, resolve(distDir, 'pdf.worker.min.mjs'));
+      }
+      for (const dirName of ['cmaps', 'standard_fonts']) {
+        const srcAssetDir = resolve(__dirname, 'node_modules/pdfjs-dist', dirName);
+        if (existsSync(srcAssetDir)) {
+          cpSync(srcAssetDir, resolve(distDir, dirName), { recursive: true });
+        }
       }
 
       // Generate clean, ready-to-upload static shell for GitHub Pages / Cloudflare Pages
@@ -26,8 +32,11 @@ function postBuildArtifactsPlugin() {
       if (existsSync(resolve(distDir, 'pdf.worker.min.mjs'))) {
         copyFileSync(resolve(distDir, 'pdf.worker.min.mjs'), resolve(pagesDir, 'pdf.worker.min.mjs'));
       }
-      if (existsSync(resolve(distDir, 'assets'))) {
-        cpSync(resolve(distDir, 'assets'), resolve(pagesDir, 'assets'), { recursive: true });
+      for (const dirName of ['assets', 'cmaps', 'standard_fonts']) {
+        const distSubDir = resolve(distDir, dirName);
+        if (existsSync(distSubDir)) {
+          cpSync(distSubDir, resolve(pagesDir, dirName), { recursive: true });
+        }
       }
       // Prevent GitHub Pages Jekyll from ignoring files
       writeFileSync(resolve(pagesDir, '.nojekyll'), '');

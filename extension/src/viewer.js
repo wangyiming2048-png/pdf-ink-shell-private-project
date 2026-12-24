@@ -2066,7 +2066,12 @@ async function loadPdfFromBytes(bytes, opts = {}) {
   } catch {
     state.existingAnnotsByPage = [];
   }
-  const loadingTask = pdfjsLib.getDocument({ data: bytes.slice(0) });
+  const loadingTask = pdfjsLib.getDocument({
+    data: bytes.slice(0),
+    cMapUrl: new URL('./cmaps/', window.location.href).href,
+    cMapPacked: true,
+    standardFontDataUrl: new URL('./standard_fonts/', window.location.href).href
+  });
   state.pdfDoc = await loadingTask.promise;
   await renderAllPages(opts);
   if (prevDoc && prevDoc !== state.pdfDoc) {
