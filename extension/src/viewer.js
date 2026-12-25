@@ -2590,11 +2590,30 @@ async function init() {
     clearLassoSelection
   });
 
+  let rejectBadgeTimer = null;
+  let lastAcceptedInputText = '—';
+  const showRejectedTouchBadge = (reason) => {
+    if (!els.inputSourceBadge) return;
+    const cur = els.inputSourceBadge.textContent || '—';
+    if (cur !== 'touch·防误触' && cur !== 'palm·面积过大') {
+      lastAcceptedInputText = cur;
+    }
+    els.inputSourceBadge.textContent = reason;
+    if (rejectBadgeTimer) clearTimeout(rejectBadgeTimer);
+    rejectBadgeTimer = setTimeout(() => {
+      rejectBadgeTimer = null;
+      if (els.inputSourceBadge && els.inputSourceBadge.textContent === reason) {
+        els.inputSourceBadge.textContent = lastAcceptedInputText;
+      }
+    }, 1500);
+  };
+
   touchZoomCtrl = new TouchZoomController({
     viewerContainer: els.viewerContainer,
     state,
     zoomToScale,
-    onPanSettled: flushMountedOverlays
+    onPanSettled: flushMountedOverlays,
+    onRejectTouch: showRejectedTouchBadge
   });
 
   bindEvents(translator);

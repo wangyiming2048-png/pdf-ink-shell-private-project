@@ -384,9 +384,16 @@ body {
   pointer-events: none;
 }
 
-#pages-wrapper.mode-pen-only .ink-canvas,
-.ink-canvas.pen-only-touch {
+#pages-wrapper.mode-pen-only:not(.mode-annotate-pen-pass) .ink-canvas,
+#pages-wrapper:not(.mode-annotate-pen-pass) .ink-canvas.pen-only-touch {
   touch-action: pan-x pan-y;
+}
+
+#pages-wrapper.mode-pen-only.mode-annotate-pen-pass,
+#pages-wrapper.mode-pen-only.mode-annotate-pen-pass .page-card,
+#pages-wrapper.mode-pen-only.mode-annotate-pen-pass .ink-canvas,
+#pages-wrapper.mode-annotate-pen-pass .ink-canvas.pen-only-touch {
+  touch-action: none;
 }
 
 #pages-wrapper.mode-passthrough .textLayer,
@@ -399,6 +406,7 @@ body {
   touch-action: pan-x pan-y;
 }
 
+#pages-wrapper.mode-pen-only.mode-annotate-pen-pass .textLayer,
 #pages-wrapper.mode-annotate-pen-pass .textLayer,
 #pages-wrapper.mode-annotate-pen-pass .text-layer {
   touch-action: none;
