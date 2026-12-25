@@ -1,23 +1,28 @@
-export const PALM_MAX_DIM_PX = 36;
-export const PALM_MAX_RADIUS_PX = 18;
-export const PEN_COOLDOWN_MS = 600;
-export const PEN_HOVER_TTL_MS = 250;
+export const PALM_MAX_DIM_PX = 28;
+export const PALM_MAX_RADIUS_PX = 14;
+export const PALM_MAX_AREA_PX2 = 520;
+export const PALM_HALO_PX = 160;
+export const PALM_HOLD_MS = 500;
 export const PAN_DEADZONE_PX = 12;
-export const REVERT_WINDOW_MS = 300;
-export const REVERT_MAX_SCROLL_PX = 80;
+export const PALM_REVERT_WINDOW_MS = 600;
+export const PALM_REVERT_MAX_SCROLL_PX = 120;
 
 export function isPalmPointerEvent(e) {
   if (!e || e.pointerType !== 'touch') return false;
   const w = Number(e.width) || 0;
   const h = Number(e.height) || 0;
-  return Math.max(w, h) > PALM_MAX_DIM_PX;
+  if (Math.max(w, h) > PALM_MAX_DIM_PX) return true;
+  if (w > 0 && h > 0 && (Math.PI / 4) * w * h > PALM_MAX_AREA_PX2) return true;
+  return false;
 }
 
 export function isPalmTouch(t) {
   if (!t) return false;
   const rx = Number(t.radiusX) || 0;
   const ry = Number(t.radiusY) || 0;
-  return Math.max(rx, ry) > PALM_MAX_RADIUS_PX;
+  if (Math.max(rx, ry) > PALM_MAX_RADIUS_PX) return true;
+  if (rx > 0 && ry > 0 && Math.PI * rx * ry > PALM_MAX_AREA_PX2) return true;
+  return false;
 }
 
 export function isPalmRejectionEnabled(state) {
@@ -30,22 +35,38 @@ export function isPalmRejectionEnabled(state) {
   );
 }
 
-export function shouldBlockTouchForPen(
-  penState,
-  now,
-  cooldownMs = PEN_COOLDOWN_MS,
-  hoverTtlMs = PEN_HOVER_TTL_MS
-) {
-  if (!penState) return false;
-  if (penState.downPointers && penState.downPointers.size > 0) return true;
-  if (penState.lastUpAt !== null && now - penState.lastUpAt < cooldownMs) return true;
-  if (penState.lastHoverAt !== null && now - penState.lastHoverAt < hoverTtlMs) return true;
+export function isNearPalmZone(x, y, now, activePalms, recentPalmZones, haloPx = PALM_HALO_PX) {
+  if (activePalms) {
+    for (const zone of activePalms.values()) {
+      if (Math.hypot(x - zone.x, y - zone.y) <= haloPx) return true;
+    }
+  }
+  if (recentPalmZones) {
+    for (const zone of recentPalmZones) {
+      if (zone.expiresAt > now && Math.hypot(x - zone.x, y - zone.y) <= haloPx) return true;
+    }
+  }
   return false;
+}
+
+export function formatPalmBadge(source) {
+  if (!source) return 'palm·邻近屏蔽';
+  if (typeof source.width === 'number' || typeof source.height === 'number') {
+    const w = Math.round(Number(source.width) || 0);
+    const h = Math.round(Number(source.height) || 0);
+    if (w > 0 || h > 0) return `palm·${w}×${h}`;
+  }
+  if (typeof source.radiusX === 'number' || typeof source.radiusY === 'number') {
+    const rx = Math.round(Number(source.radiusX) || 0);
+    const ry = Math.round(Number(source.radiusY) || 0);
+    if (rx > 0 || ry > 0) return `palm·r${rx}×${ry}`;
+  }
+  return 'palm·面积过大';
 }
 
 /**
  * Touch panning, momentum fling, two-finger pinch zoom, rAF-throttled wheel zoom,
- * and pen-priority palm/elbow rejection.
+ * and large-area palm/elbow rejection with proximity halo & late-expansion revert.
  */
 export class TouchZoomController {
   /**
@@ -61,6 +82,8 @@ export class TouchZoomController {
     this.opts = opts;
     this.activeTouchPts = new Map();
     this.rejectedTouchIds = new Set();
+    this.activePalms = new Map();
+    this.recentPalmZones = [];
     this.pinchGesture = null;
     this.touchCancelers = new Set();
     this.panState = null;
@@ -69,9 +92,6 @@ export class TouchZoomController {
     this.pendingZoomTarget = null;
     this.pendingPanX = 0;
     this.pendingPanY = 0;
-    this.penDownPointers = new Set();
-    this.lastPenUpAt = null;
-    this.lastPenHoverAt = null;
     this._bindEvents();
   }
 
@@ -89,15 +109,30 @@ export class TouchZoomController {
     }
   }
 
-  _isPenLockActive(now) {
-    return shouldBlockTouchForPen(
-      {
-        downPointers: this.penDownPointers,
-        lastUpAt: this.lastPenUpAt,
-        lastHoverAt: this.lastPenHoverAt
-      },
-      now
-    );
+  _prunePalmZones(now) {
+    if (this.recentPalmZones.length === 0) return;
+    this.recentPalmZones = this.recentPalmZones.filter((z) => z.expiresAt > now);
+  }
+
+  _recordPalm(key, x, y, now) {
+    this.activePalms.set(key, { x, y, updatedAt: now });
+    this._prunePalmZones(now);
+  }
+
+  _releasePalm(key, now) {
+    const zone = this.activePalms.get(key);
+    if (!zone) return;
+    this.activePalms.delete(key);
+    this._prunePalmZones(now);
+    this.recentPalmZones.push({ x: zone.x, y: zone.y, expiresAt: now + PALM_HOLD_MS });
+    if (this.recentPalmZones.length > 16) {
+      this.recentPalmZones.splice(0, this.recentPalmZones.length - 16);
+    }
+  }
+
+  _isInPalmHalo(x, y, now) {
+    this._prunePalmZones(now);
+    return isNearPalmZone(x, y, now, this.activePalms, this.recentPalmZones);
   }
 
   _clearPendingZoom() {
@@ -110,32 +145,40 @@ export class TouchZoomController {
     this.pendingPanY = 0;
   }
 
-  _abortTouchGesturesForPen(now, allowRevert = true) {
+  _revertPanIfRecent(p, now) {
     const { viewerContainer: vc } = this.opts;
-    this._stopFling();
+    if (p.engaged && now - p.startT < PALM_REVERT_WINDOW_MS) {
+      const moved = Math.hypot(vc.scrollLeft - p.startScrollLeft, vc.scrollTop - p.startScrollTop);
+      if (moved < PALM_REVERT_MAX_SCROLL_PX) {
+        vc.scrollLeft = p.startScrollLeft;
+        vc.scrollTop = p.startScrollTop;
+      }
+    }
+  }
+
+  _abortTouchGesturesForPalm(now, palmX = null, palmY = null) {
+    const { viewerContainer: vc } = this.opts;
     if (this.panState) {
       const p = this.panState;
-      this.panState = null;
-      try { vc.releasePointerCapture(p.pointerId); } catch { /* ignore */ }
-      if (allowRevert && p.engaged && now - p.startT < REVERT_WINDOW_MS) {
-        const moved = Math.hypot(vc.scrollLeft - p.startScrollLeft, vc.scrollTop - p.startScrollTop);
-        if (moved < REVERT_MAX_SCROLL_PX) {
-          vc.scrollLeft = p.startScrollLeft;
-          vc.scrollTop = p.startScrollTop;
-        }
+      const near =
+        palmX === null ||
+        palmY === null ||
+        Math.hypot(p.lastX - palmX, p.lastY - palmY) <= PALM_HALO_PX;
+      if (near) {
+        this.panState = null;
+        try { vc.releasePointerCapture(p.pointerId); } catch { /* ignore */ }
+        this._revertPanIfRecent(p, now);
       }
     }
     if (this.pinchGesture) {
       const pg = this.pinchGesture;
       this.pinchGesture = null;
       this._clearPendingZoom();
-      if (allowRevert && now - pg.startT < REVERT_WINDOW_MS) {
+      if (now - pg.startT < PALM_REVERT_WINDOW_MS) {
         this.opts.zoomToScale(pg.startScale);
         vc.scrollLeft = pg.startScrollLeft;
         vc.scrollTop = pg.startScrollTop;
       }
-    } else {
-      this._clearPendingZoom();
     }
   }
 
@@ -239,46 +282,11 @@ export class TouchZoomController {
     const resetPointerTracking = () => {
       this.activeTouchPts.clear();
       this.rejectedTouchIds.clear();
-      this.penDownPointers.clear();
-      this.lastPenHoverAt = null;
+      this.activePalms.clear();
+      this.recentPalmZones = [];
       this.panState = null;
       this.pinchGesture = null;
     };
-
-    window.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'pen') return;
-      const now = e.timeStamp || performance.now();
-      this.penDownPointers.add(e.pointerId);
-      if (isPalmRejectionEnabled(state)) {
-        this._abortTouchGesturesForPen(now, true);
-      }
-    }, true);
-
-    window.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'pen') return;
-      const now = e.timeStamp || performance.now();
-      if (!this.penDownPointers.has(e.pointerId)) {
-        this.lastPenHoverAt = now;
-        if (isPalmRejectionEnabled(state) && this.panState && !this.panState.engaged) {
-          this._abortTouchGesturesForPen(now, false);
-        }
-      }
-    }, true);
-
-    const endPenPoint = (e) => {
-      if (e.pointerType !== 'pen') return;
-      const now = e.timeStamp || performance.now();
-      if (this.penDownPointers.delete(e.pointerId)) {
-        this.lastPenUpAt = now;
-      }
-    };
-    window.addEventListener('pointerup', endPenPoint, true);
-    window.addEventListener('pointercancel', endPenPoint, true);
-    window.addEventListener('pointerleave', (e) => {
-      if (e.pointerType === 'pen') {
-        this.lastPenHoverAt = null;
-      }
-    }, true);
 
     vc.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') {
@@ -290,12 +298,14 @@ export class TouchZoomController {
       if (palmEnabled) {
         if (isPalmPointerEvent(e)) {
           this.rejectedTouchIds.add(e.pointerId);
-          this._notifyRejected('palm·面积过大');
+          this._recordPalm(`p:${e.pointerId}`, e.clientX, e.clientY, now);
+          this._abortTouchGesturesForPalm(now, e.clientX, e.clientY);
+          this._notifyRejected(formatPalmBadge(e));
           return;
         }
-        if (this._isPenLockActive(now)) {
+        if (this._isInPalmHalo(e.clientX, e.clientY, now)) {
           this.rejectedTouchIds.add(e.pointerId);
-          this._notifyRejected('touch·防误触');
+          this._notifyRejected(formatPalmBadge(null));
           return;
         }
       }
@@ -338,36 +348,33 @@ export class TouchZoomController {
 
     vc.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'touch') return;
-      if (this.rejectedTouchIds.has(e.pointerId)) return;
       const nowMove = e.timeStamp || performance.now();
       const palmEnabled = isPalmRejectionEnabled(state);
+      if (this.rejectedTouchIds.has(e.pointerId)) {
+        if (this.activePalms.has(`p:${e.pointerId}`)) {
+          this._recordPalm(`p:${e.pointerId}`, e.clientX, e.clientY, nowMove);
+        }
+        return;
+      }
       if (palmEnabled && isPalmPointerEvent(e)) {
         this.rejectedTouchIds.add(e.pointerId);
         this.activeTouchPts.delete(e.pointerId);
+        this._recordPalm(`p:${e.pointerId}`, e.clientX, e.clientY, nowMove);
         if (this.panState && this.panState.pointerId === e.pointerId) {
           const p = this.panState;
           this.panState = null;
           try { vc.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-          if (p.engaged && nowMove - p.startT < REVERT_WINDOW_MS) {
-            const moved = Math.hypot(vc.scrollLeft - p.startScrollLeft, vc.scrollTop - p.startScrollTop);
-            if (moved < REVERT_MAX_SCROLL_PX) {
-              vc.scrollLeft = p.startScrollLeft;
-              vc.scrollTop = p.startScrollTop;
-            }
-          }
+          this._revertPanIfRecent(p, nowMove);
+        } else {
+          this._abortTouchGesturesForPalm(nowMove, e.clientX, e.clientY);
         }
-        this._notifyRejected('palm·面积过大');
+        this._notifyRejected(formatPalmBadge(e));
         return;
       }
       if (this.activeTouchPts.has(e.pointerId)) {
         this.activeTouchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
       if (!this.panState || this.panState.pointerId !== e.pointerId || this.pinchGesture || this.activeTouchPts.size >= 2) {
-        return;
-      }
-      if (palmEnabled && this._isPenLockActive(nowMove)) {
-        this._abortTouchGesturesForPen(nowMove, true);
-        this._notifyRejected('touch·防误触');
         return;
       }
 
@@ -414,14 +421,15 @@ export class TouchZoomController {
 
     const endTouchPoint = (e) => {
       if (e.pointerType !== 'touch') return;
+      const now = e.timeStamp || performance.now();
       this.activeTouchPts.delete(e.pointerId);
+      this._releasePalm(`p:${e.pointerId}`, now);
       if (this.rejectedTouchIds.delete(e.pointerId)) return;
       if (this.panState && this.panState.pointerId === e.pointerId) {
         const p = this.panState;
         this.panState = null;
         try { vc.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
         if (!p.engaged) return;
-        const now = e.timeStamp || performance.now();
         if (e.type === 'pointerup' && now - p.moveT < 85 && Math.hypot(p.vx, p.vy) > 0.12) {
           this._startFling(p.vx, p.vy);
         } else {
@@ -436,28 +444,40 @@ export class TouchZoomController {
       if (document.hidden) resetPointerTracking();
     });
 
-    const getValidTouches = (touches, palmEnabled) => {
+    const scanAndFilterTouches = (touches, palmEnabled, now) => {
       const list = Array.from(touches || []);
       if (!palmEnabled) return list;
-      const valid = list.filter((t) => !isPalmTouch(t));
-      if (valid.length < list.length) {
-        this._notifyRejected('palm·面积过大');
+      const valid = [];
+      let sawPalm = null;
+      let sawHalo = false;
+      for (const t of list) {
+        const tKey = `t:${t.identifier}`;
+        if (isPalmTouch(t)) {
+          this._recordPalm(tKey, t.clientX, t.clientY, now);
+          this._abortTouchGesturesForPalm(now, t.clientX, t.clientY);
+          sawPalm = t;
+          continue;
+        }
+        if (this._isInPalmHalo(t.clientX, t.clientY, now)) {
+          sawHalo = true;
+          continue;
+        }
+        valid.push(t);
+      }
+      if (sawPalm) {
+        this._notifyRejected(formatPalmBadge(sawPalm));
+      } else if (sawHalo) {
+        this._notifyRejected(formatPalmBadge(null));
       }
       return valid;
     };
 
     vc.addEventListener('touchstart', (e) => {
-      if (!e.touches || e.touches.length < 2) return;
+      if (!e.touches || e.touches.length === 0) return;
       const now = e.timeStamp || performance.now();
       const palmEnabled = isPalmRejectionEnabled(state);
-      if (palmEnabled && this._isPenLockActive(now)) {
-        if (e.cancelable) e.preventDefault();
-        this.pinchGesture = null;
-        this._notifyRejected('touch·防误触');
-        return;
-      }
-      const validTouches = getValidTouches(e.touches, palmEnabled);
-      if (validTouches.length < 2) return;
+      const validTouches = scanAndFilterTouches(e.touches, palmEnabled, now);
+      if (e.touches.length < 2 || validTouches.length < 2) return;
       if (e.cancelable) e.preventDefault();
       for (const cancel of this.touchCancelers) cancel();
       const m = this._getPairMetrics(validTouches);
@@ -475,16 +495,11 @@ export class TouchZoomController {
     }, { passive: false });
 
     vc.addEventListener('touchmove', (e) => {
-      if (!e.touches || e.touches.length < 2) return;
+      if (!e.touches || e.touches.length === 0) return;
       const now = e.timeStamp || performance.now();
       const palmEnabled = isPalmRejectionEnabled(state);
-      if (palmEnabled && this._isPenLockActive(now)) {
-        if (e.cancelable) e.preventDefault();
-        this._abortTouchGesturesForPen(now, true);
-        this._notifyRejected('touch·防误触');
-        return;
-      }
-      const validTouches = getValidTouches(e.touches, palmEnabled);
+      const validTouches = scanAndFilterTouches(e.touches, palmEnabled, now);
+      if (e.touches.length < 2) return;
       if (validTouches.length < 2) {
         if (e.cancelable && this.pinchGesture) e.preventDefault();
         this.pinchGesture = null;
@@ -520,9 +535,18 @@ export class TouchZoomController {
     }, { passive: false });
 
     const endTouchGesture = (e) => {
+      const now = e.timeStamp || performance.now();
+      if (e.changedTouches) {
+        for (const t of Array.from(e.changedTouches)) {
+          this._releasePalm(`t:${t.identifier}`, now);
+        }
+      }
       if (!e.touches || e.touches.length === 0) {
         this.activeTouchPts.clear();
         this.rejectedTouchIds.clear();
+        for (const key of Array.from(this.activePalms.keys())) {
+          this._releasePalm(key, now);
+        }
         this.pinchGesture = null;
       } else if (e.touches.length < 2) {
         this.pinchGesture = null;

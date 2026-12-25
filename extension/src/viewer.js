@@ -2595,7 +2595,7 @@ async function init() {
   const showRejectedTouchBadge = (reason) => {
     if (!els.inputSourceBadge) return;
     const cur = els.inputSourceBadge.textContent || '—';
-    if (cur !== 'touch·防误触' && cur !== 'palm·面积过大') {
+    if (!cur.startsWith('palm·')) {
       lastAcceptedInputText = cur;
     }
     els.inputSourceBadge.textContent = reason;
