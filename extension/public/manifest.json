@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chrome PDF Ink Bridge",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "EmbedPDF-inspired local PDF stylus annotator with pressure-sensitive /AP ink, offline ECDICT dictionary, traditional NMT translation, and silent Ctrl+S in-place overwrite.",
   "permissions": [
     "nativeMessaging",
@@ -32,11 +32,7 @@
     {
       "matches": [
         "file:///*.pdf",
-        "file:///*.PDF",
-        "http://*/*.pdf",
-        "http://*/*.PDF",
-        "https://*/*.pdf",
-        "https://*/*.PDF"
+        "file:///*.PDF"
       ],
       "js": ["native-return.js"],
       "run_at": "document_idle"

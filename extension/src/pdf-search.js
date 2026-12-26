@@ -88,6 +88,18 @@ export class PdfSearchController {
   }
 
   open() {
+    const mainBar = document.getElementById('main-bar');
+    const annotateBar = document.getElementById('annotate-bar');
+    const readonlyBanner = document.getElementById('readonly-banner');
+    let topPx = 8;
+    if (mainBar) topPx += mainBar.getBoundingClientRect().height;
+    if (annotateBar && !annotateBar.classList.contains('hidden')) {
+      topPx += annotateBar.getBoundingClientRect().height;
+    }
+    if (readonlyBanner && !readonlyBanner.classList.contains('hidden')) {
+      topPx += readonlyBanner.getBoundingClientRect().height;
+    }
+    this.els.findBar.style.top = `${Math.round(topPx)}px`;
     this.els.findBar.classList.remove('hidden');
     this.els.input.focus();
     this.els.input.select();
@@ -97,9 +109,16 @@ export class PdfSearchController {
   }
 
   close() {
+    clearTimeout(this.debounceTimer);
+    this.debounceTimer = null;
     this.els.findBar.classList.add('hidden');
     this.clearHighlights();
     this.els.counterEl.textContent = '';
+  }
+
+  toggle() {
+    if (this.els.findBar.classList.contains('hidden')) this.open();
+    else this.close();
   }
 
   clearHighlights() {
@@ -122,10 +141,28 @@ export class PdfSearchController {
     for (const item of tc.items) {
       if (!item.str) continue;
       const m = pdfjsLib.Util.transform(vpTransform, item.transform);
-      const h = item.height > 0 ? item.height : Math.hypot(m[0], m[1]) || 12;
-      const x = m[4];
-      const y = m[5] - h * 0.85;
-      const w = item.width || 0;
+      const rawH = item.height > 0 ? item.height : Math.hypot(m[2], m[3]) || Math.hypot(m[0], m[1]) || 12;
+      const rawW = item.width || 0;
+      const x1 = m[4];
+      const y1 = m[5];
+      // Transform the text box corners using the text baseline direction so /Rotate 90/180/270 align cleanly
+      const lenM01 = Math.hypot(m[0], m[1]);
+      const ux = lenM01 > 1e-6 ? m[0] / lenM01 : 1;
+      const uy = lenM01 > 1e-6 ? m[1] / lenM01 : 0;
+      const vx = -uy;
+      const vy = ux;
+      const p1x = x1 - vx * rawH * 0.85;
+      const p1y = y1 - vy * rawH * 0.85;
+      const p2x = p1x + ux * rawW;
+      const p2y = p1y + uy * rawW;
+      const p3x = p2x + vx * rawH;
+      const p3y = p2y + vy * rawH;
+      const p4x = p1x + vx * rawH;
+      const p4y = p1y + vy * rawH;
+      const x = Math.min(p1x, p2x, p3x, p4x);
+      const y = Math.min(p1y, p2y, p3y, p4y);
+      const w = Math.max(1, Math.max(p1x, p2x, p3x, p4x) - x);
+      const h = Math.max(1, Math.max(p1y, p2y, p3y, p4y) - y);
       if (runs.length > 0) {
         const prev = runs[runs.length - 1];
         const lineJump = Math.abs(y - prev.y) > Math.max(4, prev.h * 0.5);
@@ -178,7 +215,7 @@ export class PdfSearchController {
     }
   }
 
-  async runSearch() {
+  async runSearch({ preserveScroll = false } = {}) {
     const query = this.els.input.value;
     this.clearHighlights();
     const epoch = this.searchEpoch;
@@ -190,8 +227,8 @@ export class PdfSearchController {
     const matchCase = this.els.matchCaseInput.checked;
     const wholeWord = this.els.wholeWordInput.checked;
     const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = wholeWord ? `\\b${escaped}\\b` : escaped;
-    const regex = new RegExp(pattern, matchCase ? 'g' : 'gi');
+    const pattern = wholeWord ? `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])` : escaped;
+    const regex = new RegExp(pattern, matchCase ? 'gu' : 'giu');
 
     const pageViews = this.els.getPageViews();
     for (const pv of pageViews) {
@@ -236,7 +273,12 @@ export class PdfSearchController {
 
     if (epoch !== this.searchEpoch) return;
     if (this.matches.length > 0) {
-      this.goToHit(0);
+      if (preserveScroll) {
+        this.activeIdx = 0;
+        this._updateCounter();
+      } else {
+        this.goToHit(0);
+      }
     } else {
       this._updateCounter();
     }

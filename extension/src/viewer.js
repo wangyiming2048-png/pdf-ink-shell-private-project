@@ -100,7 +100,8 @@ function loadUserPrefs() {
     if (!saved || typeof saved !== 'object') return;
     if (typeof saved.penColor === 'string') state.penColor = saved.penColor;
     if (typeof saved.hlColor === 'string') state.hlColor = saved.hlColor;
-    if (typeof saved.penSize === 'number' && saved.penSize >= 0.5 && saved.penSize <= 24) state.penSize = saved.penSize;
+    if (typeof saved.penSize === 'number' && saved.penSize >= 0.5 && saved.penSize <= 12) state.penSize = saved.penSize;
+    else if (typeof saved.penSize === 'number' && saved.penSize > 12) state.penSize = 12;
     if (typeof saved.hlSize === 'number' && saved.hlSize >= 4 && saved.hlSize <= 28) state.hlSize = saved.hlSize;
     if (saved.penType === 'fountain' || saved.penType === 'ballpoint') {
       state.penType = saved.penType;
@@ -120,6 +121,21 @@ function loadUserPrefs() {
     }
     if (typeof saved.activeSlot === 'number' && saved.activeSlot >= 0 && saved.activeSlot < 4) {
       state.activeSlot = saved.activeSlot;
+      const activeSlotObj = state.penSlots[state.activeSlot];
+      if (activeSlotObj && (activeSlotObj.tool === 'pen' || activeSlotObj.tool === 'highlighter')) {
+        state.tool = activeSlotObj.tool;
+        if (activeSlotObj.tool === 'highlighter') {
+          state.hlColor = activeSlotObj.color;
+          state.hlSize = activeSlotObj.size;
+        } else {
+          state.penColor = activeSlotObj.color;
+          state.penSize = Math.min(12, Math.max(0.5, activeSlotObj.size));
+          if (activeSlotObj.penType === 'ballpoint' || activeSlotObj.penType === 'fountain') {
+            state.penType = activeSlotObj.penType;
+            state.taper = activeSlotObj.penType === 'fountain';
+          }
+        }
+      }
     }
     state.color = state.tool === 'highlighter' ? state.hlColor : state.penColor;
     state.size = state.tool === 'highlighter' ? state.hlSize : state.penSize;
@@ -277,7 +293,7 @@ function setSaveState(dotClass, pillText, pillTone = '') {
         : pillTone === 'err'
           ? 'text-red-600 dark:text-red-400 border-red-500/35'
           : 'text-fg-muted border-border';
-    els.ecdictPill.className = `hidden xl:inline-flex shrink-0 items-center rounded-full border bg-app px-2.5 py-0.5 text-[11px] whitespace-nowrap ${toneClass}`;
+    els.ecdictPill.className = `inline-flex max-w-[140px] sm:max-w-[200px] xl:max-w-none truncate shrink-0 items-center rounded-full border bg-app px-2 sm:px-2.5 py-0.5 text-[11px] whitespace-nowrap ${toneClass}`;
   }
 }
 
@@ -301,19 +317,29 @@ function initTheme() {
   applyTheme(saved ? saved === 'dark' : prefersDark);
 }
 
-function markDirty() {
+function markDirty({ refreshAnnots = false } = {}) {
   state.dirty = true;
   setSaveState('dot-warn', '未保存 (Ctrl+S)', 'warn');
   if (state.targetReadOnly && !state.readonlyPromptDismissed) {
     persistenceCtrl?.showReadOnlyBanner({ forSave: false });
   }
-  sidebarCtrl?.refreshAnnotationsIfOpen();
+  if (refreshAnnots) {
+    sidebarCtrl?.refreshAnnotationsIfOpen();
+  }
 }
 
 function pushUndo(action) {
   state.undoStack.push(action);
   state.redoStack = [];
-  markDirty();
+  const affectsAnnotList =
+    action?.type === 'add-text' ||
+    action?.type === 'erase-text' ||
+    action?.type === 'add-highlight' ||
+    action?.type === 'erase-highlight' ||
+    action?.type === 'erase-existing' ||
+    action?.type === 'delete-lasso' ||
+    action?.type === 'move-lasso';
+  markDirty({ refreshAnnots: affectsAnnotList });
 }
 
 function syncDirtyAfterUndo() {
@@ -352,6 +378,14 @@ function undo() {
     const addedIds = new Set(action.added.map((s) => s.id));
     state.addedStrokes = state.addedStrokes.filter((s) => !addedIds.has(s.id));
     state.addedStrokes.push(action.removed);
+    redrawPageOverlay(action.pageIndex);
+  } else if (action.type === 'cut-stroke-batch') {
+    for (let i = action.entries.length - 1; i >= 0; i -= 1) {
+      const sub = action.entries[i];
+      const addedIds = new Set(sub.added.map((s) => s.id));
+      state.addedStrokes = state.addedStrokes.filter((s) => !addedIds.has(s.id));
+      state.addedStrokes.push(sub.removed);
+    }
     redrawPageOverlay(action.pageIndex);
   } else if (action.type === 'erase-text') {
     state.addedTexts.push(action.item);
@@ -402,6 +436,12 @@ function redo() {
     state.addedStrokes = state.addedStrokes.filter((s) => s.id !== action.removed.id);
     state.addedStrokes.push(...action.added);
     redrawPageOverlay(action.pageIndex);
+  } else if (action.type === 'cut-stroke-batch') {
+    for (const sub of action.entries) {
+      state.addedStrokes = state.addedStrokes.filter((s) => s.id !== sub.removed.id);
+      state.addedStrokes.push(...sub.added);
+    }
+    redrawPageOverlay(action.pageIndex);
   } else if (action.type === 'erase-text') {
     state.addedTexts = state.addedTexts.filter((t) => t.id !== action.item.id);
     redrawPageOverlay(action.item.pageIndex);
@@ -431,7 +471,15 @@ function redo() {
     redrawPageOverlay(action.pageIndex);
   }
   state.undoStack.push(action);
-  markDirty();
+  const affectsAnnotList =
+    action.type === 'add-text' ||
+    action.type === 'erase-text' ||
+    action.type === 'add-highlight' ||
+    action.type === 'erase-highlight' ||
+    action.type === 'erase-existing' ||
+    action.type === 'delete-lasso' ||
+    action.type === 'move-lasso';
+  markDirty({ refreshAnnots: affectsAnnotList });
 }
 
 function syncPageModeClasses(pv) {
@@ -577,7 +625,12 @@ function setMode(mode) {
   }
 }
 
+let activeStrokeCancel = null;
+
 function setTool(tool, syncMode = true, { fromSlot = false } = {}) {
+  if (typeof activeStrokeCancel === 'function') {
+    activeStrokeCancel();
+  }
   if (state.tool === 'lasso' && tool !== 'lasso') {
     clearLassoSelection();
   }
@@ -594,7 +647,7 @@ function setTool(tool, syncMode = true, { fromSlot = false } = {}) {
   if (tool === 'highlighter' || tool === 'text-highlight') {
     state.color = state.hlColor;
     state.size = state.hlSize;
-  } else if (tool === 'pen') {
+  } else if (tool === 'pen' || tool === 'text') {
     state.color = state.penColor;
     state.size = state.penSize;
   }
@@ -729,6 +782,9 @@ function openFloatingTextBox(pageIndex, ptX, ptY) {
   const ta = document.createElement('textarea');
   ta.className = 'floating-text-input';
   ta.placeholder = '输入批注（Ctrl+Enter 确认，Esc 取消）';
+  ta.dataset.ptX = String(ptX);
+  ta.dataset.ptY = String(ptY);
+  ta.dataset.fontSizePt = String(fontSizePt);
   ta.style.left = `${ptX * committedScale}px`;
   ta.style.top = `${ptY * committedScale}px`;
   ta.style.fontSize = `${fontSizePt * committedScale}px`;
@@ -746,6 +802,8 @@ function openFloatingTextBox(pageIndex, ptX, ptY) {
 
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       committed = true;
       ta.remove();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -820,9 +878,23 @@ function attachInkHandlers(pageIndex, card) {
     }
   };
 
+  let downScrollLeft = 0;
+  let downScrollTop = 0;
+  let eraseCutBatch = null;
+
   const toPdfPt = (e) => {
     const pv = state.pageViews[pageIndex];
-    const rect = downRect || card.getBoundingClientRect();
+    const vc = els.viewerContainer;
+    if (
+      !downRect ||
+      Math.abs(vc.scrollLeft - downScrollLeft) > 0.5 ||
+      Math.abs(vc.scrollTop - downScrollTop) > 0.5
+    ) {
+      downRect = card.getBoundingClientRect();
+      downScrollLeft = vc.scrollLeft;
+      downScrollTop = vc.scrollTop;
+    }
+    const rect = downRect;
     const baseW = pv?.baseWidth || rect.width / state.scale;
     const baseH = pv?.baseHeight || rect.height / state.scale;
     return [
@@ -924,7 +996,7 @@ function attachInkHandlers(pageIndex, card) {
 
     if (state.tool === 'eraser' || tempEraser) {
       const prev = lastErasePt || rawPt;
-      inkRenderer?.eraseAtSegment(pageIndex, prev[0], prev[1], rawPt[0], rawPt[1]);
+      inkRenderer?.eraseAtSegment(pageIndex, prev[0], prev[1], rawPt[0], rawPt[1], eraseCutBatch);
       lastErasePt = rawPt;
       return;
     }
@@ -1035,6 +1107,8 @@ function attachInkHandlers(pageIndex, card) {
     if (shouldIgnorePointer(e)) return;
 
     downRect = card.getBoundingClientRect();
+    downScrollLeft = els.viewerContainer.scrollLeft;
+    downScrollTop = els.viewerContainer.scrollTop;
     els.inputSourceBadge.textContent =
       e.pointerType === 'pen' ? (state.penOnly ? 'pen · 仅笔' : 'pen') : (e.pointerType || 'mouse');
     const rawPt = toPdfPt(e);
@@ -1044,6 +1118,23 @@ function attachInkHandlers(pageIndex, card) {
     activeKind = e.pointerType || 'mouse';
     rawSeen = false;
     tempEraser = isPenEraserButton(e);
+    activeStrokeCancel = () => {
+      if (!liveStroke && activePointerId === null) return;
+      clearDwell();
+      if (activePointerId !== null) {
+        try { card.releasePointerCapture(activePointerId); } catch { /* ignore */ }
+      }
+      activePointerId = null;
+      lastErasePt = null;
+      eraseCutBatch = null;
+      tempEraser = false;
+      downRect = null;
+      if (liveStroke) {
+        liveStroke = null;
+        redrawPageOverlay(pageIndex);
+      }
+      activeStrokeCancel = null;
+    };
     try {
       card.setPointerCapture(e.pointerId);
     } catch {
@@ -1061,7 +1152,8 @@ function attachInkHandlers(pageIndex, card) {
 
     if (state.tool === 'eraser' || tempEraser) {
       lastErasePt = rawPt;
-      inkRenderer?.eraseAtSegment(pageIndex, rawPt[0], rawPt[1], rawPt[0], rawPt[1]);
+      eraseCutBatch = state.partialErase ? [] : null;
+      inkRenderer?.eraseAtSegment(pageIndex, rawPt[0], rawPt[1], rawPt[0], rawPt[1], eraseCutBatch);
       return;
     }
 
@@ -1173,11 +1265,17 @@ function attachInkHandlers(pageIndex, card) {
     }
 
     if (wasTempEraser || state.tool === 'eraser') {
+      if (eraseCutBatch && eraseCutBatch.length > 0) {
+        pushUndo({ type: 'cut-stroke-batch', pageIndex, entries: eraseCutBatch });
+      }
+      eraseCutBatch = null;
+      activeStrokeCancel = null;
       downRect = null;
       return;
     }
 
     if (state.tool === 'lasso') {
+      activeStrokeCancel = null;
       downRect = null;
       lassoCtrl?.onPointerUp(pageIndex);
       return;
@@ -1225,12 +1323,14 @@ function attachInkHandlers(pageIndex, card) {
         pushUndo({ type: 'add-stroke', stroke: liveStroke });
       }
       liveStroke = null;
+      activeStrokeCancel = null;
       liftX = lastX;
       liftY = lastY;
       liftTime = time;
       downRect = null;
       redrawPageOverlay(pageIndex);
     } else {
+      activeStrokeCancel = null;
       downRect = null;
     }
   };
@@ -1355,7 +1455,7 @@ const pdfLinkService = {
       if (typeof dest === 'string') {
         explicitDest = await state.pdfDoc.getDestination(dest);
       }
-      if (!Array.isArray(explicitDest) || !explicitDest[0]) return;
+      if (!Array.isArray(explicitDest) || explicitDest[0] === null || explicitDest[0] === undefined) return;
       let pageIndex;
       if (typeof explicitDest[0] === 'object') {
         pageIndex = await state.pdfDoc.getPageIndex(explicitDest[0]);
@@ -1835,7 +1935,7 @@ async function renderAllPages(opts = {}) {
   }
   pumpRenderQueue(epoch);
   if (reRunSearch && !els.findBar.classList.contains('hidden') && els.searchInput.value) {
-    searchCtrl?.runSearch();
+    searchCtrl?.runSearch({ preserveScroll: Boolean(opts.preserveSearchScroll) });
   } else {
     searchCtrl?.refreshIfOpen();
   }
@@ -1942,6 +2042,16 @@ function commitZoomScale(epoch) {
       lassoCtrl.drawOverlay(lassoCtrl.getSelectedPageIndex());
       lassoCtrl.positionBar();
     }
+    document.querySelectorAll('.floating-text-input').forEach((ta) => {
+      const ptX = Number(ta.dataset.ptX);
+      const ptY = Number(ta.dataset.ptY);
+      const fontSizePt = Number(ta.dataset.fontSizePt);
+      if (Number.isFinite(ptX) && Number.isFinite(ptY) && Number.isFinite(fontSizePt)) {
+        ta.style.left = `${ptX * committedScale}px`;
+        ta.style.top = `${ptY * committedScale}px`;
+        ta.style.fontSize = `${fontSizePt * committedScale}px`;
+      }
+    });
 
     pumpRenderQueue(epoch);
   }, 150);
@@ -2059,6 +2169,7 @@ async function loadPdfFromBytes(bytes, opts = {}) {
   const prevDoc = state.pdfDoc;
   state.pdfBytes = bytes;
   state.thumbsRendered = false;
+  sidebarCtrl?.disconnectThumbObserver();
   state.navHistoryStack = [];
   syncNavBackBtn();
   try {
@@ -2258,7 +2369,8 @@ function bindEvents(translator) {
   renderSlotChips();
 
   els.btnSearch.addEventListener('click', () => {
-    searchCtrl?.open();
+    searchCtrl?.toggle();
+    els.btnSearch.blur();
   });
 
   els.btnTheme.addEventListener('click', () => {
@@ -2319,18 +2431,28 @@ function bindEvents(translator) {
     textDragInfo = null;
   }, true);
 
-  els.btnNativeView.addEventListener('click', () => {
+  els.btnNativeView.addEventListener('click', async () => {
     if (!state.fileUrl) return;
     if (state.dirty && !window.confirm('当前有未保存的批注，直接切换到原生预览将丢失未保存修改，确定继续吗？')) {
       return;
     }
-    state.dirty = false;
     const curPage = Math.max(1, Number(els.pageInput.value) || 1);
-    sendRuntimeMessage({
-      type: 'OPEN_NATIVE_VIEWER',
-      fileUrl: state.fileUrl,
-      page: curPage
-    });
+    const prevDirty = state.dirty;
+    state.dirty = false;
+    try {
+      const res = await sendRuntimeMessage({
+        type: 'OPEN_NATIVE_VIEWER',
+        fileUrl: state.fileUrl,
+        page: curPage
+      });
+      if (!res?.ok) {
+        state.dirty = prevDirty;
+        setSaveState('dot-err', `切回原生失败: ${res?.error || '未知错误'}`, 'err');
+      }
+    } catch (err) {
+      state.dirty = prevDirty;
+      setSaveState('dot-err', `切回原生失败: ${err?.message || err}`, 'err');
+    }
   });
 
   window.addEventListener('beforeunload', (e) => {
@@ -2356,21 +2478,32 @@ function bindEvents(translator) {
       scrollRafPending = false;
       if (!state.pageViews.length) return;
       const containerTop = els.viewerContainer.getBoundingClientRect().top + 40;
-      let lo = 0;
-      let hi = state.pageViews.length - 1;
       let bestPage = 1;
       let bestDist = Infinity;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const pv = state.pageViews[mid];
-        const r = pv.card.getBoundingClientRect();
-        const dist = Math.abs(r.top - containerTop);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestPage = pv.pageNum;
+      if (zoomPreviewActive) {
+        for (const pv of mountedPages) {
+          const r = pv.card.getBoundingClientRect();
+          const dist = Math.abs(r.top - containerTop);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestPage = pv.pageNum;
+          }
         }
-        if (r.top < containerTop) lo = mid + 1;
-        else hi = mid - 1;
+      } else {
+        let lo = 0;
+        let hi = state.pageViews.length - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const pv = state.pageViews[mid];
+          const r = pv.card.getBoundingClientRect();
+          const dist = Math.abs(r.top - containerTop);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestPage = pv.pageNum;
+          }
+          if (r.top < containerTop) lo = mid + 1;
+          else hi = mid - 1;
+        }
       }
       if (document.activeElement !== els.pageInput) {
         els.pageInput.value = String(bestPage);
@@ -2457,6 +2590,7 @@ function bindEvents(translator) {
       }
     }
 
+    if (shortcutsCtrl?.isOpen()) return;
     const activeEl = document.activeElement;
     const isTypingText =
       activeEl?.tagName === 'TEXTAREA' ||
@@ -2530,7 +2664,7 @@ async function init() {
     wholeWordInput: els.searchWord,
     closeBtn: els.searchClose,
     getPageViews: () => state.pageViews,
-    getScale: () => state.scale
+    getScale: () => committedScale
   });
 
   shortcutsCtrl = initShortcutsSheet({
@@ -2577,6 +2711,7 @@ async function init() {
     state,
     getSearchCtrl: () => searchCtrl,
     jumpToPage,
+    goToDestination: (dest) => pdfLinkService.goToDestination(dest),
     pushUndo,
     redrawPageOverlay
   });
@@ -2587,7 +2722,12 @@ async function init() {
     sendRuntimeMessage,
     setSaveState,
     loadPdfFromBytes,
-    clearLassoSelection
+    clearLassoSelection,
+    redrawAllMountedOverlays: () => {
+      for (const pv of mountedPages) {
+        if (pv.mounted) redrawPageOverlay(pv.pageIndex);
+      }
+    }
   });
 
   let rejectBadgeTimer = null;
@@ -2667,13 +2807,22 @@ async function init() {
     }
   } catch (err) {
     const isReadErr = !bytes;
-    els.pagesWrapper.innerHTML = `
-      <div class="border-border bg-surface mx-auto my-16 max-w-lg rounded-xl border p-7 text-center leading-relaxed shadow">
-        <h2 class="mb-2 text-lg font-semibold text-red-500">${isReadErr ? '无法读取本地 PDF 文件' : 'PDF 解析失败'}</h2>
-        <p class="text-fg text-sm">${err.message}</p>
-        <p class="text-fg-muted mt-1 text-sm">${isReadErr ? '请检查是否已在 <code class="bg-hover rounded px-1">chrome://extensions</code> → 详细信息中开启 <strong class="text-fg">“允许访问文件网址 (Allow access to file URLs)”</strong>。' : '该 PDF 可能存在非标准加密或损坏结构。'}</p>
-      </div>
-    `;
+    const wrap = document.createElement('div');
+    wrap.className = 'border-border bg-surface mx-auto my-16 max-w-lg rounded-xl border p-7 text-center leading-relaxed shadow';
+    const h2 = document.createElement('h2');
+    h2.className = 'mb-2 text-lg font-semibold text-red-500';
+    h2.textContent = isReadErr ? '无法读取本地 PDF 文件' : 'PDF 解析失败';
+    const msgP = document.createElement('p');
+    msgP.className = 'text-fg text-sm';
+    msgP.textContent = err?.message || String(err);
+    const hintP = document.createElement('p');
+    hintP.className = 'text-fg-muted mt-1 text-sm';
+    hintP.innerHTML = isReadErr
+      ? '请检查是否已在 <code class="bg-hover rounded px-1">chrome://extensions</code> → 详细信息中开启 <strong class="text-fg">“允许访问文件网址 (Allow access to file URLs)”</strong>。'
+      : '该 PDF 可能存在非标准加密或损坏结构。';
+    wrap.append(h2, msgP, hintP);
+    els.pagesWrapper.innerHTML = '';
+    els.pagesWrapper.appendChild(wrap);
   }
 }
 

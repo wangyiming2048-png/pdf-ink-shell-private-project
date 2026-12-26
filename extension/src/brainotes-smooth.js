@@ -42,17 +42,6 @@ export function euro(f, x, y, time) {
   f.y += (y - f.y) * a;
 }
 
-// the smoothing preference (0 to 1) as the filter at rest, its speed factor and
-// the refit width in css px. the middle is tuned for handwriting with a pen, below
-// it the filter lets go faster and faster and at 0 it is off, min is Infinity then
-export function smoothingOf(smoothing) {
-  const s = Math.max(0, Math.min(1, smoothing));
-  const beta = 0.1 * Math.pow(2, 1 - 2 * s);
-  if (s === 0) return { min: Infinity, beta, refit: 0 };
-  const min = s >= 0.5 ? 2.5 * Math.pow(4, 1 - 2 * s) : 2.5 / (4 * s * s);
-  return { min, beta, refit: 3.2 * s };
-}
-
 function gap(a, b) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];

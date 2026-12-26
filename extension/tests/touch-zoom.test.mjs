@@ -16,10 +16,10 @@ import {
 test('isPalmPointerEvent flags oversized dimension and ellipse area on touch only', () => {
   assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: PALM_MAX_DIM_PX + 1, height: 8 }), true);
   assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: 8, height: PALM_MAX_DIM_PX + 2 }), true);
-  // 26x26 ellipse area = pi/4 * 676 ≈ 531 > 520 even though max dim <= 28
-  assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: 26, height: 26 }), true);
-  // 24x24 ellipse area = pi/4 * 576 ≈ 452 <= 520 -> fingertip allowed
-  assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: 24, height: 24 }), false);
+  // 23x23 ellipse area = pi/4 * 529 ≈ 415 > 380 even though max dim <= 22? No, 22x22 -> pi/4 * 484 ≈ 380.13 > 380
+  assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: 22, height: 22 }), true);
+  // 20x20 ellipse area = pi/4 * 400 ≈ 314 <= 380 -> fingertip allowed
+  assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: 20, height: 20 }), false);
   assert.equal(isPalmPointerEvent({ pointerType: 'touch', width: 1, height: 1 }), false);
   assert.equal(isPalmPointerEvent({ pointerType: 'pen', width: 80, height: 80 }), false);
   assert.equal(isPalmPointerEvent({ pointerType: 'mouse', width: 80, height: 80 }), false);
@@ -29,10 +29,10 @@ test('isPalmPointerEvent flags oversized dimension and ellipse area on touch onl
 test('isPalmTouch flags oversized radius and ellipse area', () => {
   assert.equal(isPalmTouch({ radiusX: PALM_MAX_RADIUS_PX + 0.5, radiusY: 4 }), true);
   assert.equal(isPalmTouch({ radiusX: 4, radiusY: PALM_MAX_RADIUS_PX + 1 }), true);
-  // r=13x13 ellipse area = pi * 169 ≈ 531 > 520
-  assert.equal(isPalmTouch({ radiusX: 13, radiusY: 13 }), true);
-  // r=12x12 ellipse area = pi * 144 ≈ 452 <= 520
-  assert.equal(isPalmTouch({ radiusX: 12, radiusY: 12 }), false);
+  // r=11x11 ellipse area = pi * 121 ≈ 380.13 > 380
+  assert.equal(isPalmTouch({ radiusX: 11, radiusY: 11 }), true);
+  // r=10x10 ellipse area = pi * 100 ≈ 314 <= 380
+  assert.equal(isPalmTouch({ radiusX: 10, radiusY: 10 }), false);
   assert.equal(isPalmTouch({}), false);
 });
 

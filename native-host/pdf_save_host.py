@@ -15,9 +15,10 @@ import stat
 import struct
 import sys
 import time
+from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-HOST_VERSION = "1.1.0"
+HOST_VERSION = "1.3.0"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ECDICT_PATH = os.path.join(SCRIPT_DIR, "ecdict.db")
 
@@ -127,7 +128,7 @@ class EcdictLookup:
             return self._conn
         if not self.is_available():
             return None
-        uri = f"file:{self.db_path}?mode=ro"
+        uri = f"{Path(self.db_path).resolve().as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         self._conn = conn
@@ -165,7 +166,7 @@ class EcdictLookup:
             cands.extend([w[:-2], w[:-1]])
         if w.endswith("s") and not w.endswith("ss"):
             cands.append(w[:-1])
-        if w.endswith("ing") and len(w) > 5:
+        if w.endswith("ing") and len(w) >= 5:
             stem = w[:-3]
             cands.extend([stem, stem + "e"])
             if len(stem) >= 2 and stem[-1] == stem[-2]:
@@ -175,12 +176,24 @@ class EcdictLookup:
             cands.extend([stem, stem + "e"])
             if len(stem) >= 2 and stem[-1] == stem[-2]:
                 cands.append(stem[:-1])
+        if w.endswith("ily") and len(w) > 4:
+            cands.append(w[:-3] + "y")
         if w.endswith("ly") and len(w) > 4:
             cands.append(w[:-2])
+        if w.endswith("ier") and len(w) > 4:
+            cands.append(w[:-3] + "y")
         if w.endswith("er") and len(w) > 4:
-            cands.extend([w[:-2], w[:-1]])
+            stem = w[:-2]
+            cands.extend([stem, stem + "e"])
+            if len(stem) >= 2 and stem[-1] == stem[-2]:
+                cands.append(stem[:-1])
+        if w.endswith("iest") and len(w) > 5:
+            cands.append(w[:-4] + "y")
         if w.endswith("est") and len(w) > 5:
-            cands.extend([w[:-3], w[:-2]])
+            stem = w[:-3]
+            cands.extend([stem, stem + "e"])
+            if len(stem) >= 2 and stem[-1] == stem[-2]:
+                cands.append(stem[:-1])
         return list(dict.fromkeys(cands))
 
     @staticmethod

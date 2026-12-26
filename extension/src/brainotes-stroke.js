@@ -9,8 +9,6 @@ export const PF_SCALE = 4;
 export const PENS = {
   ballpoint: { thinning: 0.15, taperStart: 0, taperEnd: 0, alpha: 1 },
   fountain: { thinning: 0.6, taperStart: 1.5, taperEnd: 3.5, alpha: 1 },
-  marker: { thinning: 0, taperStart: 0, taperEnd: 0, alpha: 1 },
-  pencil: { thinning: 0.15, taperStart: 0, taperEnd: 0, alpha: 0.75 },
   highlighter: { thinning: 0, taperStart: 0, taperEnd: 0, alpha: 1 }
 };
 
@@ -91,10 +89,11 @@ function strokePoint(p, prev) {
   const dx = prev.point[0] - p[0];
   const dy = prev.point[1] - p[1];
   const distance = Math.hypot(dx, dy);
+  const vector = distance > 0 ? [dx / distance, dy / distance] : [prev.vector[0], prev.vector[1]];
   return {
     point: [p[0], p[1]],
     pressure: p[2] ?? 0.5,
-    vector: [dx / distance, dy / distance],
+    vector,
     distance,
     runningLength: prev.runningLength + distance
   };
@@ -119,6 +118,7 @@ export function strokePoints(points, size) {
         if (out.length > 1) {
           out.pop();
           prev = out[out.length - 1];
+          if (prev && Math.hypot(p[0] - prev.point[0], p[1] - prev.point[1]) === 0) continue;
         }
       }
     }
@@ -141,20 +141,4 @@ export function unscaledOutlineOf(points, pen = 'fountain', size = 3.5) {
   const scaled = points.map(([x, y, p]) => [x * PF_SCALE, y * PF_SCALE, p ?? 0.5]);
   const outline = outlineOf(scaled, pen, size);
   return outline.map(([ox, oy]) => [ox / PF_SCALE, oy / PF_SCALE]);
-}
-
-// curves through the edge middles round off the corners of the polygon (copied from brainotes)
-export function traceOutline(ctx, outline, viewScale = 1) {
-  const n = outline.length;
-  if (n < 3) return;
-  const k = (1 / PF_SCALE) * viewScale;
-  const first = outline[0];
-  const last = outline[n - 1];
-  ctx.moveTo(((last[0] + first[0]) / 2) * k, ((last[1] + first[1]) / 2) * k);
-  for (let i = 0; i < n; i++) {
-    const a = outline[i];
-    const b = outline[i + 1 === n ? 0 : i + 1];
-    ctx.quadraticCurveTo(a[0] * k, a[1] * k, ((a[0] + b[0]) / 2) * k, ((a[1] + b[1]) / 2) * k);
-  }
-  ctx.closePath();
 }

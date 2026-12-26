@@ -1,9 +1,9 @@
 // Thin adapter over direct upstream swimmingbrain/brainotes (MIT) modules
-import { euro, newEuro, refit, smoothingOf } from './brainotes-smooth.js';
+import { euro, newEuro, refit } from './brainotes-smooth.js';
 import { recognize } from './brainotes-snap.js';
 import { mapPressure } from './brainotes-stroke.js';
 
-export { euro, mapPressure, newEuro, recognize, refit, smoothingOf };
+export { euro, mapPressure, newEuro, recognize, refit };
 
 export function createEuroFilter(minCutoff = 2.5, beta = 0.1) {
   return newEuro(minCutoff, beta);
@@ -50,13 +50,25 @@ export function snappedToPoints(snapped) {
   }
 
   if (kind === 'rect') {
-    return [
-      [x1, y1, 0.5],
-      [x2, y1, 0.5],
-      [x2, y2, 0.5],
-      [x1, y2, 0.5],
-      [x1, y1, 0.5]
+    const pts = [];
+    const segs = 6;
+    const corners = [
+      [x1, y1],
+      [x2, y1],
+      [x2, y2],
+      [x1, y2],
+      [x1, y1]
     ];
+    for (let c = 0; c < 4; c += 1) {
+      const [sx, sy] = corners[c];
+      const [ex, ey] = corners[c + 1];
+      for (let i = 0; i < segs; i += 1) {
+        const t = i / segs;
+        pts.push([sx + (ex - sx) * t, sy + (ey - sy) * t, 0.5]);
+      }
+    }
+    pts.push([x1, y1, 0.5]);
+    return pts;
   }
 
   // ellipse

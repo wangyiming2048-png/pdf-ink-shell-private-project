@@ -17,6 +17,15 @@ export class SidebarController {
     this.opts = opts;
     this.thumbObserver = null;
     this.activeThumbEl = null;
+    this.annotsEpoch = 0;
+  }
+
+  disconnectThumbObserver() {
+    if (this.thumbObserver) {
+      this.thumbObserver.disconnect();
+      this.thumbObserver = null;
+    }
+    this.activeThumbEl = null;
   }
 
   toggle(forceOpen = null) {
@@ -164,9 +173,15 @@ export class SidebarController {
             if (typeof dest === 'string') {
               dest = await state.pdfDoc.getDestination(dest);
             }
-            if (Array.isArray(dest) && dest[0]) {
-              const idx = await state.pdfDoc.getPageIndex(dest[0]);
-              jumpToPage(idx + 1, { recordHistory: true });
+            if (Array.isArray(dest) && dest[0] !== null && dest[0] !== undefined) {
+              if (typeof this.opts.goToDestination === 'function') {
+                await this.opts.goToDestination(dest);
+              } else {
+                const idx = typeof dest[0] === 'number'
+                  ? dest[0]
+                  : await state.pdfDoc.getPageIndex(dest[0]);
+                jumpToPage(idx + 1, { recordHistory: true });
+              }
             }
           } catch {
             // ignore
@@ -184,8 +199,11 @@ export class SidebarController {
   async renderAnnotations() {
     const { els, state, getSearchCtrl, jumpToPage, pushUndo, redrawPageOverlay } = this.opts;
     if (!els.sidebarAnnots) return;
-    els.sidebarAnnots.innerHTML = '';
-    if (!state.pdfDoc) return;
+    const epoch = ++this.annotsEpoch;
+    if (!state.pdfDoc) {
+      els.sidebarAnnots.innerHTML = '';
+      return;
+    }
 
     const searchCtrl = getSearchCtrl();
     const numPages = state.pdfDoc.numPages;
@@ -207,6 +225,7 @@ export class SidebarController {
             const pv = state.pageViews[pIdx];
             if (pv) {
               const { runs } = await searchCtrl._getPageTextRuns(pv);
+              if (epoch !== this.annotsEpoch) return;
               const [vx1, vy1, vx2, vy2] = ex.visRect;
               const matched = runs
                 .filter((r) => r.x + r.w >= vx1 - 4 && r.x <= vx2 + 4 && r.y + r.h >= vy1 - 4 && r.y <= vy2 + 4)
@@ -228,6 +247,8 @@ export class SidebarController {
         });
       }
     }
+    if (epoch !== this.annotsEpoch) return;
+    els.sidebarAnnots.innerHTML = '';
 
     for (const h of state.addedHighlights) {
       pushEntry(h.pageIndex, {

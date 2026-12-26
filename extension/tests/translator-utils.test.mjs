@@ -37,6 +37,8 @@ test('classifySelectionQuery routes 1-2 words to word dict and sentences to NMT'
     'sentence'
   );
   assert.equal(classifySelectionQuery('亲核取代反应机理').mode, 'sentence');
+  assert.equal(classifySelectionQuery('こんにちは').mode, 'sentence');
+  assert.equal(classifySelectionQuery('12345').mode, 'sentence');
 });
 
 test('formatExamTags & extractConciseChineseNote format academic metadata', () => {

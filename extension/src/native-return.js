@@ -7,8 +7,8 @@
   }
 
   const isPdfDoc =
-    document.contentType === 'application/pdf' ||
-    /\.pdf$/i.test(window.location.pathname);
+    window.location.protocol === 'file:' &&
+    (document.contentType === 'application/pdf' || /\.pdf$/i.test(window.location.pathname));
   if (!isPdfDoc) return;
 
   const host = document.createElement('div');
@@ -76,7 +76,7 @@
   const closeBtn = shadow.querySelector('.close-btn');
 
   openBtn.addEventListener('click', () => {
-    const hashMatch = window.location.hash.match(/page=(\d+)/i);
+    const hashMatch = window.location.hash.match(/#(?:.*&)?page=(\d+)/i);
     const page = hashMatch ? Number(hashMatch[1]) : null;
     openBtn.disabled = true;
     openBtn.textContent = '正在切换...';
@@ -86,10 +86,10 @@
         fileUrl: window.location.href,
         page
       },
-      () => {
-        if (chrome.runtime.lastError) {
+      (res) => {
+        if (chrome.runtime.lastError || !res?.ok) {
           openBtn.disabled = false;
-          openBtn.textContent = '✎ 用 Ink Bridge 打开批注';
+          openBtn.textContent = res?.error ? `切换失败，点击重试` : '✎ 用 Ink Bridge 打开批注';
         }
       }
     );

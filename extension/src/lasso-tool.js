@@ -24,6 +24,8 @@ export class LassoToolController {
     this.barEl = null;
     this.loopPts = null;
     this.dragState = null;
+    this.dragRafId = null;
+    this.dragRafPage = -1;
   }
 
   hasSelection() {
@@ -143,6 +145,10 @@ export class LassoToolController {
     if (!pv || !pv.mounted) return;
     const scale = getCommittedScale();
     const bar = this._ensureBar();
+    const hasStrokes = this.selection.strokeIds.length > 0;
+    bar.querySelectorAll('.lasso-color-btn').forEach((btn) => {
+      btn.classList.toggle('hidden', !hasStrokes);
+    });
     if (bar.parentNode !== pv.card) {
       pv.card.appendChild(bar);
     }
@@ -153,6 +159,10 @@ export class LassoToolController {
 
   clear() {
     const prevPage = this.selection?.pageIndex;
+    if (this.dragRafId !== null) {
+      cancelAnimationFrame(this.dragRafId);
+      this.dragRafId = null;
+    }
     this.selection = null;
     this.loopPts = null;
     this.dragState = null;
@@ -164,8 +174,49 @@ export class LassoToolController {
   }
 
   cancelTouchDrawing() {
-    this.loopPts = null;
-    this.dragState = null;
+    if (this.dragRafId !== null) {
+      cancelAnimationFrame(this.dragRafId);
+      this.dragRafId = null;
+    }
+    if (this.dragState && this.selection) {
+      const { totalDx, totalDy } = this.dragState;
+      const pageIndex = this.selection.pageIndex;
+      if (Math.hypot(totalDx, totalDy) > 0) {
+        this.applyDelta(this.selection.strokeIds, this.selection.textIds, -totalDx, -totalDy);
+        this.selection.minX -= totalDx;
+        this.selection.maxX -= totalDx;
+        this.selection.minY -= totalDy;
+        this.selection.maxY -= totalDy;
+        this.opts.redrawDryInk(pageIndex);
+      }
+      this.dragState = null;
+      this.drawOverlay(pageIndex);
+      this.positionBar();
+      return;
+    }
+    if (this.loopPts) {
+      this.loopPts = null;
+      this.clear();
+    }
+  }
+
+  _strokeIntersectsPolygon(points, flatPoly) {
+    for (let i = 0; i < points.length; i += 1) {
+      if (pointInPolygon(points[i][0], points[i][1], flatPoly)) return true;
+      if (i > 0) {
+        const ax = points[i - 1][0];
+        const ay = points[i - 1][1];
+        const bx = points[i][0];
+        const by = points[i][1];
+        const segLen = Math.hypot(bx - ax, by - ay);
+        const samples = Math.min(20, Math.floor(segLen / 12));
+        for (let k = 1; k <= samples; k += 1) {
+          const t = k / (samples + 1);
+          if (pointInPolygon(ax + (bx - ax) * t, ay + (by - ay) * t, flatPoly)) return true;
+        }
+      }
+    }
+    return false;
   }
 
   _computeSelection(pageIndex, polyPts) {
@@ -183,7 +234,7 @@ export class LassoToolController {
 
     for (const s of state.addedStrokes) {
       if (s.pageIndex !== pageIndex || !s.points?.length) continue;
-      if (!s.points.some((pt) => pointInPolygon(pt[0], pt[1], flatPoly))) continue;
+      if (!this._strokeIntersectsPolygon(s.points, flatPoly)) continue;
       strokeIds.push(s.id);
       for (const pt of s.points) {
         if (pt[0] < minX) minX = pt[0];
@@ -198,6 +249,8 @@ export class LassoToolController {
       const hit =
         pointInPolygon(t.x + t.width / 2, t.y + t.height / 2, flatPoly) ||
         pointInPolygon(t.x, t.y, flatPoly) ||
+        pointInPolygon(t.x + t.width, t.y, flatPoly) ||
+        pointInPolygon(t.x, t.y + t.height, flatPoly) ||
         pointInPolygon(t.x + t.width, t.y + t.height, flatPoly);
       if (!hit) continue;
       textIds.push(t.id);
@@ -274,6 +327,19 @@ export class LassoToolController {
     this.drawOverlay(pageIndex, this.loopPts);
   }
 
+  _scheduleDragDraw(pageIndex) {
+    this.dragRafPage = pageIndex;
+    if (this.dragRafId !== null) return;
+    this.dragRafId = requestAnimationFrame(() => {
+      this.dragRafId = null;
+      const pIdx = this.dragRafPage;
+      if (pIdx >= 0) {
+        this.opts.redrawDryInk(pIdx);
+        this.drawOverlay(pIdx);
+      }
+    });
+  }
+
   onPointerMove(pageIndex, rawPt) {
     if (this.dragState && this.selection) {
       const stepDx = rawPt[0] - this.dragState.prevX;
@@ -288,9 +354,7 @@ export class LassoToolController {
         this.dragState.totalDy += stepDy;
         this.dragState.prevX = rawPt[0];
         this.dragState.prevY = rawPt[1];
-        this.opts.redrawDryInk(pageIndex);
-        this.drawOverlay(pageIndex);
-        this.positionBar();
+        this._scheduleDragDraw(pageIndex);
       }
       return;
     }
@@ -305,6 +369,10 @@ export class LassoToolController {
 
   onPointerUp(pageIndex) {
     if (this.dragState) {
+      if (this.dragRafId !== null) {
+        cancelAnimationFrame(this.dragRafId);
+        this.dragRafId = null;
+      }
       const { totalDx, totalDy } = this.dragState;
       this.dragState = null;
       if (Math.hypot(totalDx, totalDy) > 0.25 && this.selection) {
@@ -317,6 +385,7 @@ export class LassoToolController {
           dy: totalDy
         });
       }
+      this.opts.redrawDryInk(pageIndex);
       this.drawOverlay(pageIndex);
       this.positionBar();
       return;

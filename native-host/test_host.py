@@ -104,6 +104,9 @@ def create_mock_ecdict(db_path: Path):
             None,
             None,
         ),
+        (5, "happy", "happy", "ˈhæpi", "Feeling pleasure.", "adj. 快乐的", "j:100", 5, 1, "zk gk", 1000, 1000, "", None, None),
+        (6, "big", "big", "bɪɡ", "Of considerable size.", "adj. 大的", "j:100", 5, 1, "zk gk", 500, 500, "", None, None),
+        (7, "use", "use", "juːz", "Take or consume.", "v. 使用", "v:100", 5, 1, "zk gk", 200, 200, "", None, None),
     ]
     conn.executemany(
         "INSERT INTO stardict VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -188,6 +191,29 @@ class TestPdfSaveHost(unittest.TestCase):
             unknown = resps[4]
             self.assertFalse(unknown["found"])
             self.assertTrue(unknown["dbReady"])
+
+    def test_ecdict_uri_special_chars_and_extra_stems(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            special_dir = Path(tmpdir) / "dict #1 100%"
+            special_dir.mkdir()
+            db_path = special_dir / "ecdict.db"
+            create_mock_ecdict(db_path)
+            env = {"PDF_INK_ECDICT_PATH": str(db_path)}
+
+            resps = self._run_host(
+                [
+                    {"action": "dict_lookup", "word": "happily"},
+                    {"action": "dict_lookup", "word": "bigger"},
+                    {"action": "dict_lookup", "word": "using"},
+                ],
+                env_extra=env,
+            )
+            self.assertTrue(resps[0]["found"])
+            self.assertEqual(resps[0]["entry"]["word"], "happy")
+            self.assertTrue(resps[1]["found"])
+            self.assertEqual(resps[1]["entry"]["word"], "big")
+            self.assertTrue(resps[2]["found"])
+            self.assertEqual(resps[2]["entry"]["word"], "use")
 
     def test_ecdict_missing_db_graceful(self):
         resps = self._run_host(

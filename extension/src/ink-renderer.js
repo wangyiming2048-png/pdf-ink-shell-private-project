@@ -339,11 +339,18 @@ export function createInkRenderer({
     }
   }
 
+  function clearLiveInkCanvas(pv) {
+    if (!pv || !pv.inkLiveCanvas) return;
+    const ctx = pv.inkLiveCanvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pv.inkLiveCanvas.width, pv.inkLiveCanvas.height);
+  }
+
   function redrawLiveInk(pageIndex, liveStroke = null) {
     const pv = state.pageViews[pageIndex];
     if (!pv || !pv.mounted) return;
     if (!liveStroke || liveStroke.pageIndex !== pageIndex) {
-      releaseLiveInkCanvas(pv);
+      clearLiveInkCanvas(pv);
       return;
     }
     const liveCanvas = ensureLiveInkCanvas(pv);
@@ -396,15 +403,38 @@ export function createInkRenderer({
     redrawLiveInk(pageIndex, liveStroke);
   }
 
-  function eraseAtSegment(pageIndex, ax, ay, bx, by) {
+  function strokePointsBBox(points) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const pt of points) {
+      if (pt[0] < minX) minX = pt[0];
+      if (pt[1] < minY) minY = pt[1];
+      if (pt[0] > maxX) maxX = pt[0];
+      if (pt[1] > maxY) maxY = pt[1];
+    }
+    return [minX, minY, maxX, maxY];
+  }
+
+  function eraseAtSegment(pageIndex, ax, ay, bx, by, cutBatch = null) {
     let changed = false;
-    const eraserR = 8;
+    const scale = Math.max(0.25, getCommittedScale());
+    const eraserR = Math.max(4, Math.min(14, 10 / scale));
+    const segMinX = Math.min(ax, bx) - eraserR;
+    const segMaxX = Math.max(ax, bx) + eraserR;
+    const segMinY = Math.min(ay, by) - eraserR;
+    const segMaxY = Math.max(ay, by) + eraserR;
 
     for (let i = state.addedStrokes.length - 1; i >= 0; i -= 1) {
       const s = state.addedStrokes[i];
-      if (s.pageIndex !== pageIndex) continue;
-      const flat = toFlatPts(s.points);
+      if (s.pageIndex !== pageIndex || !s.points?.length) continue;
       const hitR = eraserR + (s.size || 3) / 2;
+      const [sMinX, sMinY, sMaxX, sMaxY] = strokePointsBBox(s.points);
+      if (sMaxX + hitR < segMinX || sMinX - hitR > segMaxX || sMaxY + hitR < segMinY || sMinY - hitR > segMaxY) {
+        continue;
+      }
+      const flat = toFlatPts(s.points);
 
       if (state.partialErase) {
         const pieces = cutStroke(flat, ax, ay, bx, by, hitR);
@@ -413,10 +443,13 @@ export function createInkRenderer({
           const fragments = pieces.map((fragFlat) => ({
             ...s,
             id: uid(),
+            taper: false,
             points: fromFlatPts(fragFlat)
           }));
           state.addedStrokes.push(...fragments);
-          pushUndo({ type: 'cut-stroke', pageIndex, removed: s, added: fragments });
+          const entry = { type: 'cut-stroke', pageIndex, removed: s, added: fragments };
+          if (Array.isArray(cutBatch)) cutBatch.push(entry);
+          else pushUndo(entry);
           changed = true;
         }
       } else if (strokeNear(flat, ax, ay, bx, by, hitR)) {

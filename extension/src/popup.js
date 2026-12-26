@@ -4,6 +4,24 @@ const saveBtn = document.getElementById('save-btn');
 const switchTabBtn = document.getElementById('switch-tab-btn');
 const msgEl = document.getElementById('msg');
 
+function isValidShellUrl(url) {
+  if (!url) return true;
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'https:' &&
+      /^[^/]+\.(github\.io|pages\.dev)$/i.test(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function showMsg(text, color = '#86efac') {
+  msgEl.style.color = color;
+  msgEl.textContent = text;
+}
+
 async function loadSettings() {
   const data = await chrome.storage.local.get({
     autoIntercept: true,
@@ -13,18 +31,22 @@ async function loadSettings() {
   shellUrlEl.value = data.remoteShellUrl || '';
 }
 
+autoInterceptEl.addEventListener('change', async () => {
+  await chrome.storage.local.set({ autoIntercept: autoInterceptEl.checked });
+  await chrome.runtime.sendMessage({ type: 'REFRESH_BADGE' });
+  showMsg(autoInterceptEl.checked ? '已开启本地 PDF 自动接管' : '已暂停本地 PDF 自动接管');
+});
+
 saveBtn.addEventListener('click', async () => {
   const autoIntercept = autoInterceptEl.checked;
   const remoteShellUrl = shellUrlEl.value.trim();
-  if (remoteShellUrl && !/^https:\/\/.+/i.test(remoteShellUrl)) {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = 'HTTPS 静态壳网址必须以 https:// 开头';
+  if (!isValidShellUrl(remoteShellUrl)) {
+    showMsg('仅支持 https://*.github.io 或 https://*.pages.dev 静态壳网址', '#fca5a5');
     return;
   }
   await chrome.storage.local.set({ autoIntercept, remoteShellUrl });
   await chrome.runtime.sendMessage({ type: 'REFRESH_BADGE' });
-  msgEl.style.color = '#86efac';
-  msgEl.textContent = '设置已保存';
+  showMsg('设置已保存');
 });
 
 async function initTabSwitcher() {
@@ -56,30 +78,38 @@ async function initTabSwitcher() {
           // ignore if page listener unavailable
         }
         const page = livePage || Number(u.searchParams.get('page')) || null;
-        await chrome.runtime.sendMessage({
+        const res = await chrome.runtime.sendMessage({
           type: 'OPEN_NATIVE_VIEWER',
           tabId: tab.id,
           fileUrl: targetPdf,
           page
         });
+        if (!res?.ok) {
+          showMsg(`切换失败：${res?.error || '未知错误'}`, '#fca5a5');
+          return;
+        }
         window.close();
       };
       return;
     }
 
     const baseWithoutHash = tabUrl.split('#')[0].split('?')[0];
-    if (/\.pdf$/i.test(baseWithoutHash)) {
+    if (tabUrl.toLowerCase().startsWith('file://') && /\.pdf$/i.test(baseWithoutHash)) {
       switchTabBtn.style.display = 'block';
       switchTabBtn.textContent = '在 Ink Bridge 中打开批注';
       switchTabBtn.onclick = async () => {
         const hashMatch = tabUrl.match(/#(?:.*&)?page=(\d+)/i);
         const page = hashMatch ? Number(hashMatch[1]) : null;
-        await chrome.runtime.sendMessage({
+        const res = await chrome.runtime.sendMessage({
           type: 'OPEN_INK_VIEWER',
           tabId: tab.id,
           fileUrl: tabUrl,
           page
         });
+        if (!res?.ok) {
+          showMsg(`切换失败：${res?.error || '未知错误'}`, '#fca5a5');
+          return;
+        }
         window.close();
       };
     }

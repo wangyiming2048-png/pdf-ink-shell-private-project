@@ -1,5 +1,7 @@
 const HOST_NAME = 'com.local.pdfinkbridge';
 const READ_CHUNK_SIZE = 3 * 1024 * 1024; // 3 MB raw -> ~4 MB base64
+const READ_SESSION_TTL_MS = 60000;
+const QUERY_PORT_IDLE_MS = 60000;
 const bypassTabs = new Set();
 
 function uint8ToBase64(bytes) {
@@ -12,6 +14,28 @@ function uint8ToBase64(bytes) {
   return btoa(binary);
 }
 
+function isValidRemoteShellUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return (
+      parsed.protocol === 'https:' &&
+      /^[^/]+\.(github\.io|pages\.dev)$/i.test(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function normalizeShellBasePath(pathname) {
+  let p = pathname || '/';
+  if (p.toLowerCase().endsWith('/index.html')) {
+    p = p.slice(0, -'index.html'.length);
+  }
+  if (!p.endsWith('/')) p += '/';
+  return p;
+}
+
 async function getSettings() {
   const data = await chrome.storage.local.get({
     autoIntercept: true,
@@ -21,6 +45,29 @@ async function getSettings() {
     autoIntercept: data.autoIntercept !== false,
     remoteShellUrl: (data.remoteShellUrl || '').trim()
   };
+}
+
+async function isAuthorizedShellSender(sender) {
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  const senderUrl = sender.url || sender.tab?.url || '';
+  if (!senderUrl) return false;
+
+  // Always allow our own chrome-extension:// pages (viewer.html, popup.html)
+  const extPrefix = chrome.runtime.getURL('');
+  if (senderUrl.startsWith(extPrefix)) return true;
+
+  const { remoteShellUrl } = await getSettings();
+  if (!isValidRemoteShellUrl(remoteShellUrl)) return false;
+
+  try {
+    const target = new URL(remoteShellUrl);
+    const actual = new URL(senderUrl);
+    if (actual.origin !== target.origin) return false;
+    const basePath = normalizeShellBasePath(target.pathname);
+    return actual.pathname === target.pathname || actual.pathname.startsWith(basePath);
+  } catch {
+    return false;
+  }
 }
 
 async function updateBadge() {
@@ -56,7 +103,7 @@ async function buildInkViewerUrl(rawUrl, pageNum = null, explicitRemoteShellUrl 
     if (m) p = Number(m[1]);
   }
   const pageParam = Number.isFinite(p) && p >= 1 ? `&page=${Math.trunc(p)}` : '';
-  if (remoteShellUrl && remoteShellUrl.startsWith('https://')) {
+  if (isValidRemoteShellUrl(remoteShellUrl)) {
     const sep = remoteShellUrl.includes('?') ? '&' : '?';
     return `${remoteShellUrl}${sep}inkbridge=1&file=${encodeURIComponent(cleanUrl)}${pageParam}`;
   }
@@ -83,53 +130,104 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   chrome.tabs.update(tabId, { url: viewerUrl });
 });
 
-function sendNativePortSequence(messages) {
+// Persistent pooled Native Messaging port for read-only/single-shot queries
+// so Python keeps EcdictLookup._conn SQLite cache warm across lookups.
+let queryPort = null;
+let queryIdleTimer = null;
+let queryQueue = Promise.resolve();
+let queryPending = null;
+
+function disposeQueryPort(reason) {
+  if (queryIdleTimer) {
+    clearTimeout(queryIdleTimer);
+    queryIdleTimer = null;
+  }
+  const port = queryPort;
+  queryPort = null;
+  if (queryPending) {
+    const { reject } = queryPending;
+    queryPending = null;
+    reject(new Error(reason || 'Native host disconnected'));
+  }
+  if (port) {
+    try { port.disconnect(); } catch { /* ignore */ }
+  }
+}
+
+function scheduleQueryPortIdleClose() {
+  if (queryIdleTimer) clearTimeout(queryIdleTimer);
+  queryIdleTimer = setTimeout(() => {
+    if (!queryPending) disposeQueryPort('Idle timeout');
+  }, QUERY_PORT_IDLE_MS);
+}
+
+function ensureQueryPort() {
+  if (queryPort) return queryPort;
+  const port = chrome.runtime.connectNative(HOST_NAME);
+  port.onMessage.addListener((resp) => {
+    if (queryPending) {
+      const { resolve } = queryPending;
+      queryPending = null;
+      scheduleQueryPortIdleClose();
+      resolve(resp);
+    }
+  });
+  port.onDisconnect.addListener(() => {
+    const lastErr = chrome.runtime.lastError?.message;
+    if (queryPort === port) {
+      disposeQueryPort(lastErr || 'Native host disconnected unexpectedly');
+    }
+  });
+  queryPort = port;
+  return port;
+}
+
+function sendSingleQueryOnce(message) {
   return new Promise((resolve, reject) => {
     let port;
     try {
-      port = chrome.runtime.connectNative(HOST_NAME);
+      port = ensureQueryPort();
     } catch (err) {
       reject(new Error(`Failed to connect native host: ${err?.message || err}`));
       return;
     }
-
-    let currentIdx = 0;
-    let settled = false;
-
-    const finish = (err, result) => {
-      if (settled) return;
-      settled = true;
-      try {
-        port.disconnect();
-      } catch {
-        // ignore
-      }
-      if (err) reject(err);
-      else resolve(result);
-    };
-
-    port.onDisconnect.addListener(() => {
-      const lastErr = chrome.runtime.lastError?.message;
-      if (!settled) {
-        finish(new Error(lastErr || 'Native host disconnected unexpectedly'));
-      }
-    });
-
-    port.onMessage.addListener((resp) => {
-      if (!resp || resp.ok === false) {
-        finish(new Error(resp?.error || 'Native host returned error'));
-        return;
-      }
-      currentIdx += 1;
-      if (currentIdx < messages.length) {
-        port.postMessage(messages[currentIdx]);
-      } else {
-        finish(null, resp);
-      }
-    });
-
-    port.postMessage(messages[0]);
+    if (queryIdleTimer) {
+      clearTimeout(queryIdleTimer);
+      queryIdleTimer = null;
+    }
+    queryPending = { resolve, reject };
+    try {
+      port.postMessage(message);
+    } catch (err) {
+      disposeQueryPort(err?.message || String(err));
+    }
   });
+}
+
+function sendNativeQuery(message) {
+  const run = async () => {
+    try {
+      const resp = await sendSingleQueryOnce(message);
+      if (!resp || resp.ok === false) {
+        throw new Error(resp?.error || 'Native host returned error');
+      }
+      return resp;
+    } catch (err) {
+      // Retry once in case the pooled port had just closed/restarted
+      if (err && /disconnected|port/i.test(err.message || '')) {
+        disposeQueryPort('Retrying on fresh port');
+        const resp = await sendSingleQueryOnce(message);
+        if (!resp || resp.ok === false) {
+          throw new Error(resp?.error || 'Native host returned error');
+        }
+        return resp;
+      }
+      throw err;
+    }
+  };
+  const p = queryQueue.then(run, run);
+  queryQueue = p.catch(() => {});
+  return p;
 }
 
 async function fetchWithTimeout(url, timeoutMs = 6000) {
@@ -165,7 +263,8 @@ async function translateTraditionalNmt(text, targetLang = 'zh-CN') {
         sourceLang: data?.[2] || 'auto',
         targetLang,
         translated,
-        dictTerms
+        dictTerms,
+        truncated: false
       };
     }
   } catch {
@@ -178,6 +277,7 @@ async function translateTraditionalNmt(text, targetLang = 'zh-CN') {
   const srcLang = hasKana ? 'ja' : (hasHan && targetLang.startsWith('zh') ? 'zh-CN' : 'en');
   const destLang = hasHan && srcLang === 'zh-CN' ? 'en' : targetLang;
   const langPair = `${srcLang}|${destLang}`;
+  const truncated = trimmed.length > 500;
   const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed.slice(0, 500))}&langpair=${encodeURIComponent(langPair)}`;
   const resp = await fetchWithTimeout(mmUrl, 6000);
   if (!resp.ok) throw new Error(`MyMemory HTTP ${resp.status}`);
@@ -187,10 +287,11 @@ async function translateTraditionalNmt(text, targetLang = 'zh-CN') {
   return {
     ok: true,
     provider: 'MyMemory NMT',
-    sourceLang: 'en',
-    targetLang,
+    sourceLang: srcLang,
+    targetLang: destLang,
     translated,
-    dictTerms: []
+    dictTerms: [],
+    truncated
   };
 }
 
@@ -208,30 +309,73 @@ async function fetchOnlineWordPhonetic(word) {
       first.phonetic ||
       (first.phonetics || []).find((p) => p.text)?.text ||
       '';
-    const audio = (first.phonetics || []).find((p) => p.audio)?.audio || '';
     const meanings = (first.meanings || []).slice(0, 2).map((m) => ({
       pos: m.partOfSpeech || '',
       def: m.definitions?.[0]?.definition || ''
     }));
-    return { phonetic, audio, meanings };
+    return { phonetic, meanings };
   } catch {
     return null;
   }
 }
 
-// Active chunked save ports & local read buffers
-const activeNativePorts = new Map();
-const activeReadBuffers = new Map();
+// Active chunked save sessions (with persistent disconnect handler) & local read buffers
+const activeSaveSessions = new Map(); // id -> { port, tabId, pendingRespond }
+const activeReadSessions = new Map(); // id -> { bytes, timer }
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type === 'REFRESH_BADGE') {
-    updateBadge().then(() => sendResponse({ ok: true }));
-    return true;
+function cleanupSaveSession(id, { sendAbort = false, disconnectErr = null } = {}) {
+  const session = activeSaveSessions.get(id);
+  if (!session) return;
+  activeSaveSessions.delete(id);
+  if (session.pendingRespond) {
+    const fn = session.pendingRespond;
+    session.pendingRespond = null;
+    fn({ ok: false, error: disconnectErr || 'Host disconnected' });
   }
+  if (sendAbort) {
+    try { session.port.postMessage({ action: 'abort', id }); } catch { /* ignore */ }
+  }
+  try { session.port.disconnect(); } catch { /* ignore */ }
+}
 
+function refreshReadSessionTimer(id) {
+  const session = activeReadSessions.get(id);
+  if (!session) return;
+  if (session.timer) clearTimeout(session.timer);
+  session.timer = setTimeout(() => {
+    activeReadSessions.delete(id);
+  }, READ_SESSION_TTL_MS);
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  bypassTabs.delete(tabId);
+  for (const [id, session] of activeSaveSessions.entries()) {
+    if (session.tabId === tabId) {
+      cleanupSaveSession(id, { sendAbort: true, disconnectErr: 'Tab closed' });
+    }
+  }
+});
+
+const PRIVILEGED_TYPES = new Set([
+  'OPEN_NATIVE_VIEWER',
+  'OPEN_INK_VIEWER',
+  'LOCAL_READ_START',
+  'LOCAL_READ_CHUNK',
+  'LOCAL_READ_END',
+  'PING_NATIVE_HOST',
+  'DICT_LOOKUP',
+  'CHECK_FILE_WRITABLE',
+  'CLEAR_FILE_READONLY',
+  'NATIVE_SAVE_START',
+  'NATIVE_SAVE_CHUNK',
+  'NATIVE_SAVE_COMMIT',
+  'NATIVE_SAVE_ABORT'
+]);
+
+function handleAuthorizedMessage(message, sender, sendResponse) {
   if (message?.type === 'OPEN_NATIVE_VIEWER') {
     const tabId = message.tabId || sender.tab?.id;
-    if (tabId && message.fileUrl) {
+    if (tabId && message.fileUrl && isLocalPdfUrl(message.fileUrl)) {
       bypassTabs.add(tabId);
       const cleanBase = String(message.fileUrl).split('#')[0];
       const p = Number(message.page);
@@ -241,9 +385,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       chrome.tabs.update(tabId, { url: nativeUrl });
       sendResponse({ ok: true });
     } else {
-      sendResponse({ ok: false, error: 'Missing tabId or fileUrl' });
+      sendResponse({ ok: false, error: 'Missing tabId or invalid local PDF URL' });
     }
-    return false;
+    return;
   }
 
   if (message?.type === 'OPEN_INK_VIEWER') {
@@ -262,11 +406,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } catch {
         // ignore invalid URL wrapper
       }
+      if (!isLocalPdfUrl(targetUrl)) {
+        sendResponse({ ok: false, error: '仅支持本地 file:///*.pdf 文件' });
+        return;
+      }
       const viewerUrl = await buildInkViewerUrl(targetUrl, message.page);
       await chrome.tabs.update(tabId, { url: viewerUrl });
       sendResponse({ ok: true });
-    })();
-    return true;
+    })().catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return;
   }
 
   // Local file:// read bridge for https:// static shell
@@ -274,7 +422,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const { id, fileUrl } = message;
     if (!isLocalPdfUrl(fileUrl)) {
       sendResponse({ ok: false, error: 'Only local file:///*.pdf URLs are permitted' });
-      return false;
+      return;
     }
     fetch(fileUrl)
       .then((resp) => {
@@ -284,38 +432,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then((buf) => {
         const bytes = new Uint8Array(buf);
         const totalChunks = Math.max(1, Math.ceil(bytes.length / READ_CHUNK_SIZE));
-        activeReadBuffers.set(id, bytes);
-        // Auto-expire buffer after 60s if caller drops
-        setTimeout(() => activeReadBuffers.delete(id), 60000);
+        activeReadSessions.set(id, { bytes, timer: null });
+        refreshReadSessionTimer(id);
         sendResponse({ ok: true, totalChunks, totalBytes: bytes.length });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: err?.message || String(err) });
       });
-    return true;
+    return;
   }
 
   if (message?.type === 'LOCAL_READ_CHUNK') {
     const { id, index } = message;
-    const bytes = activeReadBuffers.get(id);
-    if (!bytes) {
+    const session = activeReadSessions.get(id);
+    if (!session) {
       sendResponse({ ok: false, error: 'Read session expired' });
-      return false;
+      return;
     }
+    refreshReadSessionTimer(id);
     const start = index * READ_CHUNK_SIZE;
-    const slice = bytes.subarray(start, Math.min(bytes.length, start + READ_CHUNK_SIZE));
+    const slice = session.bytes.subarray(start, Math.min(session.bytes.length, start + READ_CHUNK_SIZE));
     sendResponse({ ok: true, data: uint8ToBase64(slice) });
-    return false;
+    return;
   }
 
   if (message?.type === 'LOCAL_READ_END') {
-    activeReadBuffers.delete(message.id);
+    const session = activeReadSessions.get(message.id);
+    if (session?.timer) clearTimeout(session.timer);
+    activeReadSessions.delete(message.id);
     sendResponse({ ok: true });
-    return false;
+    return;
   }
 
   if (message?.type === 'PING_NATIVE_HOST') {
-    sendNativePortSequence([{ action: 'ping' }])
+    sendNativeQuery({ action: 'ping' })
       .then((res) =>
         sendResponse({
           ok: true,
@@ -324,37 +474,126 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         })
       )
       .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
+    return;
   }
 
   if (message?.type === 'DICT_LOOKUP') {
-    sendNativePortSequence([{ action: 'dict_lookup', word: message.word || '' }])
+    sendNativeQuery({ action: 'dict_lookup', word: message.word || '' })
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
+    return;
   }
 
   if (message?.type === 'CHECK_FILE_WRITABLE') {
-    sendNativePortSequence([{ action: 'check_file', fileUrl: message.fileUrl || '' }])
+    sendNativeQuery({ action: 'check_file', fileUrl: message.fileUrl || '' })
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
+    return;
   }
 
   if (message?.type === 'CLEAR_FILE_READONLY') {
-    sendNativePortSequence([{ action: 'clear_readonly', fileUrl: message.fileUrl || '' }])
+    sendNativeQuery({ action: 'clear_readonly', fileUrl: message.fileUrl || '' })
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return;
+  }
+
+  if (message?.type === 'NATIVE_SAVE_START') {
+    const { id, fileUrl } = message;
+    if (!isLocalPdfUrl(fileUrl)) {
+      sendResponse({ ok: false, error: 'Only local file:///*.pdf URLs are permitted' });
+      return;
+    }
+    try {
+      const port = chrome.runtime.connectNative(HOST_NAME);
+      const session = {
+        port,
+        tabId: sender.tab?.id ?? null,
+        pendingRespond: (payload) => {
+          sendResponse(payload);
+        }
+      };
+      activeSaveSessions.set(id, session);
+
+      port.onMessage.addListener((resp) => {
+        const current = activeSaveSessions.get(id);
+        if (!current) return;
+        const respond = current.pendingRespond;
+        current.pendingRespond = null;
+        const action = current.lastAction;
+        if (action === 'commit' || action === 'abort' || (action === 'start' && !resp?.ok)) {
+          cleanupSaveSession(id);
+        }
+        if (respond) {
+          respond(resp || { ok: false, error: 'Empty response' });
+        }
+      });
+
+      port.onDisconnect.addListener(() => {
+        const lastErr = chrome.runtime.lastError?.message;
+        cleanupSaveSession(id, { disconnectErr: lastErr || 'Host disconnected' });
+      });
+
+      session.lastAction = 'start';
+      port.postMessage({ action: 'start', id, fileUrl });
+    } catch (err) {
+      cleanupSaveSession(id, { disconnectErr: err?.message || String(err) });
+    }
+    return;
+  }
+
+  if (message?.type === 'NATIVE_SAVE_CHUNK') {
+    const { id, data } = message;
+    const session = activeSaveSessions.get(id);
+    if (!session) {
+      sendResponse({ ok: false, error: 'Save session not active' });
+      return;
+    }
+    session.lastAction = 'chunk';
+    session.pendingRespond = (payload) => sendResponse(payload);
+    try {
+      session.port.postMessage({ action: 'chunk', id, data });
+    } catch (err) {
+      cleanupSaveSession(id, { disconnectErr: err?.message || String(err) });
+    }
+    return;
+  }
+
+  if (message?.type === 'NATIVE_SAVE_COMMIT' || message?.type === 'NATIVE_SAVE_ABORT') {
+    const { id } = message;
+    const action = message.type === 'NATIVE_SAVE_COMMIT' ? 'commit' : 'abort';
+    const session = activeSaveSessions.get(id);
+    if (!session) {
+      sendResponse({ ok: false, error: 'Save session not active' });
+      return;
+    }
+    session.lastAction = action;
+    session.pendingRespond = (payload) => sendResponse(payload);
+    try {
+      session.port.postMessage({ action, id });
+    } catch (err) {
+      cleanupSaveSession(id, { disconnectErr: err?.message || String(err) });
+    }
+    return;
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'REFRESH_BADGE') {
+    updateBadge().then(() => sendResponse({ ok: true }));
     return true;
   }
 
   if (message?.type === 'TRANSLATE_TEXT') {
     (async () => {
       try {
-        const result = await translateTraditionalNmt(message.text, message.targetLang || 'zh-CN');
+        const trimmed = (message.text || '').trim();
+        const tasks = [translateTraditionalNmt(trimmed, message.targetLang || 'zh-CN')];
         if (message.wantPhonetic) {
-          result.onlineDict = await fetchOnlineWordPhonetic(message.text.trim());
+          tasks.push(fetchOnlineWordPhonetic(trimmed));
         }
+        const [result, onlineDict] = await Promise.all(tasks);
+        if (message.wantPhonetic) result.onlineDict = onlineDict || null;
         sendResponse(result);
       } catch (err) {
         sendResponse({ ok: false, error: err?.message || String(err) });
@@ -363,105 +602,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message?.type === 'NATIVE_SAVE_START') {
-    const { id, fileUrl, allowClearReadOnly } = message;
-    try {
-      const port = chrome.runtime.connectNative(HOST_NAME);
-      activeNativePorts.set(id, port);
-
-      const onMsg = (resp) => {
-        port.onMessage.removeListener(onMsg);
-        port.onDisconnect.removeListener(onDisc);
-        if (!resp?.ok) {
-          activeNativePorts.delete(id);
-          try { port.disconnect(); } catch {}
-          sendResponse({
-            ok: false,
-            code: resp?.code || '',
-            targetPath: resp?.targetPath || '',
-            error: resp?.error || 'Start failed'
-          });
-        } else {
-          sendResponse(resp);
+  if (PRIVILEGED_TYPES.has(message?.type)) {
+    // Allow native-return.js running on file:///*.pdf to call OPEN_INK_VIEWER
+    if (message.type === 'OPEN_INK_VIEWER' && isLocalPdfUrl(sender.url || sender.tab?.url || '')) {
+      handleAuthorizedMessage(message, sender, sendResponse);
+      return true;
+    }
+    isAuthorizedShellSender(sender)
+      .then((allowed) => {
+        if (!allowed) {
+          sendResponse({ ok: false, error: 'Unauthorized origin' });
+          return;
         }
-      };
-
-      const onDisc = () => {
-        port.onMessage.removeListener(onMsg);
-        activeNativePorts.delete(id);
-        sendResponse({ ok: false, error: chrome.runtime.lastError?.message || 'Host disconnected' });
-      };
-
-      port.onMessage.addListener(onMsg);
-      port.onDisconnect.addListener(onDisc);
-      port.postMessage({
-        action: 'start',
-        id,
-        fileUrl,
-        allowClearReadOnly: Boolean(allowClearReadOnly)
-      });
-    } catch (err) {
-      sendResponse({ ok: false, error: err?.message || String(err) });
-    }
-    return true;
-  }
-
-  if (message?.type === 'NATIVE_SAVE_CHUNK') {
-    const { id, data } = message;
-    const port = activeNativePorts.get(id);
-    if (!port) {
-      sendResponse({ ok: false, error: 'Save session not active' });
-      return false;
-    }
-
-    const onMsg = (resp) => {
-      port.onMessage.removeListener(onMsg);
-      port.onDisconnect.removeListener(onDisc);
-      sendResponse(resp || { ok: false, error: 'Empty response' });
-    };
-
-    const onDisc = () => {
-      port.onMessage.removeListener(onMsg);
-      activeNativePorts.delete(id);
-      sendResponse({ ok: false, error: chrome.runtime.lastError?.message || 'Host disconnected' });
-    };
-
-    port.onMessage.addListener(onMsg);
-    port.onDisconnect.addListener(onDisc);
-    port.postMessage({ action: 'chunk', id, data });
-    return true;
-  }
-
-  if (message?.type === 'NATIVE_SAVE_COMMIT' || message?.type === 'NATIVE_SAVE_ABORT') {
-    const { id } = message;
-    const action = message.type === 'NATIVE_SAVE_COMMIT' ? 'commit' : 'abort';
-    const port = activeNativePorts.get(id);
-    if (!port) {
-      sendResponse({ ok: false, error: 'Save session not active' });
-      return false;
-    }
-
-    const cleanup = () => {
-      activeNativePorts.delete(id);
-      try { port.disconnect(); } catch {}
-    };
-
-    const onMsg = (resp) => {
-      port.onMessage.removeListener(onMsg);
-      port.onDisconnect.removeListener(onDisc);
-      cleanup();
-      sendResponse(resp || { ok: false, error: 'Empty response' });
-    };
-
-    const onDisc = () => {
-      port.onMessage.removeListener(onMsg);
-      cleanup();
-      sendResponse({ ok: false, error: chrome.runtime.lastError?.message || 'Host disconnected' });
-    };
-
-    port.onMessage.addListener(onMsg);
-    port.onDisconnect.addListener(onDisc);
-    port.postMessage({ action, id });
+        handleAuthorizedMessage(message, sender, sendResponse);
+      })
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
 

@@ -7,32 +7,8 @@
 /* Dark mode is class-driven (we toggle `.dark` on <html>), not media-driven */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Copied verbatim from embedpdf/embed-pdf-viewer (Apache-2.0)
-   packages/viewer/chrome/src/styles.css */
-:host {
-  --embedpdf-host-accent: var(--epdf-accent);
-  --embedpdf-host-background: var(--epdf-background);
-  --embedpdf-host-surface: var(--epdf-surface);
-  --embedpdf-host-surface-raised: var(--epdf-surface-raised);
-  --embedpdf-host-text: var(--epdf-text);
-  --embedpdf-host-text-muted: var(--epdf-text-muted);
-  --embedpdf-host-border: var(--epdf-border);
-  --embedpdf-host-hover: var(--epdf-hover);
-  --embedpdf-host-canvas: var(--epdf-canvas);
-  --embedpdf-host-page-background: var(--epdf-page-background);
-  --embedpdf-host-page-shadow: var(--epdf-page-shadow);
-  --embedpdf-host-tooltip: var(--epdf-tooltip);
-  --embedpdf-host-tooltip-text: var(--epdf-tooltip-text);
-  --embedpdf-host-radius: var(--epdf-radius);
-  --embedpdf-host-font: var(--epdf-font);
-  --embedpdf-host-scrollbar-thumb: var(--epdf-scrollbar-thumb);
-  --embedpdf-host-toolbar-surface: var(--epdf-toolbar-surface);
-  --embedpdf-host-toolbar-border: var(--epdf-toolbar-border);
-  --embedpdf-host-toolbar-active: var(--epdf-toolbar-active);
-}
-
-:root,
-[data-embedpdf-root] {
+/* EmbedPDF theme tokens adapted from embedpdf/embed-pdf-viewer (Apache-2.0) */
+:root {
   --epdf-accent: var(--embedpdf-host-accent, #3b82f6);
   --epdf-background: var(--embedpdf-host-background, #f3f4f6);
   --epdf-surface: var(--embedpdf-host-surface, #ffffff);
@@ -123,8 +99,7 @@
 }
 
 html,
-body,
-#root {
+body {
   height: 100%;
   margin: 0;
 }
@@ -134,17 +109,6 @@ body {
   color: var(--epdf-text);
   background: var(--epdf-background);
   overflow: hidden;
-}
-
-/* Touch adaptation from EmbedPDF styles.css */
-[data-touch] [role='toolbar'] button,
-[data-touch] [role='tab'],
-[data-touch] [data-epdf-panel-header] button {
-  min-height: 44px;
-}
-[data-touch] [role='toolbar'] button,
-[data-touch] [data-epdf-panel-header] button {
-  min-width: 44px;
 }
 
 /* Clean custom scrollbars using EmbedPDF token */
@@ -163,21 +127,22 @@ body {
   background: var(--epdf-text-muted);
 }
 
-/* Active button / tab states matching EmbedPDF toolbar.tsx BTN_ACTIVE / TAB_ACTIVE */
-.epdf-btn {
-  display: flex;
-  flex-shrink: 0;
-  height: 2rem;
-  width: auto;
-  min-width: 2rem;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  border-radius: var(--epdf-radius);
-  padding: 5px;
-  color: var(--epdf-text);
-  transition: color 150ms, background-color 150ms, box-shadow 150ms;
+@layer components {
+  .epdf-btn {
+    display: flex;
+    flex-shrink: 0;
+    height: 2rem;
+    width: auto;
+    min-width: 2rem;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    border-radius: var(--epdf-radius);
+    padding: 5px;
+    color: var(--epdf-text);
+    transition: color 150ms, background-color 150ms, box-shadow 150ms;
+  }
 }
 .epdf-btn:hover:not(:disabled) {
   background: var(--epdf-hover);
@@ -418,7 +383,7 @@ body {
   min-width: 140px;
   min-height: 30px;
   padding: 5px 7px;
-  background: color-mix(in srgb, var(--epdf-surface-raised) 96%, transparent);
+  background: rgba(255, 255, 255, 0.96);
   border: 1.5px dashed var(--epdf-accent);
   border-radius: var(--epdf-radius);
   color: #111827;

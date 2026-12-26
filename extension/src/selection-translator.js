@@ -230,7 +230,7 @@ export class SelectionTranslator {
       setTimeout(() => this._inspectCurrentSelection(), 10);
     };
 
-    this.container.addEventListener('mouseup', handleSelectionEnd);
+    window.addEventListener('mouseup', handleSelectionEnd);
     this.container.addEventListener('touchend', handleSelectionEnd);
   }
 
@@ -294,10 +294,11 @@ export class SelectionTranslator {
 
   _positionCard(rect) {
     this.card.classList.remove('hidden');
-    const cardW = 340;
+    const cardW = Math.min(340, window.innerWidth - 24);
+    this.card.style.maxWidth = `${cardW}px`;
     const cardH = this.card.offsetHeight || 180;
 
-    let left = Math.min(window.innerWidth - cardW - 14, Math.max(12, rect.left));
+    const left = Math.max(12, Math.min(window.innerWidth - cardW - 14, rect.left));
     let top = rect.bottom + 8;
     if (top + cardH > window.innerHeight - 16) {
       top = Math.max(54, rect.top - cardH - 8);
@@ -343,9 +344,11 @@ export class SelectionTranslator {
           throw new Error(onlineRes?.error || '查询失败');
         }
         const missingDbHint =
-          dictRes && dictRes.dbReady === false
-            ? '离线词库未下载（运行 setup_ecdict.ps1 启用 77万词条），已自动切换在线兜底'
-            : '离线词库未收录该生僻词，已自动切换在线兜底';
+          !dictRes || dictRes.ok === false
+            ? '本地宿主未连接，已自动切换在线翻译兜底'
+            : dictRes.dbReady === false
+              ? '离线词库未下载（运行 setup_ecdict.ps1 启用 77万词条），已自动切换在线兜底'
+              : '离线词库未收录该生僻词，已自动切换在线兜底';
         this._renderOnlineFallbackWordCard(classified.query, onlineRes, missingDbHint, placement);
         return;
       }
@@ -364,12 +367,16 @@ export class SelectionTranslator {
       this._renderSentenceCard(classified.query, nmtRes, placement);
     } catch (err) {
       if (seq !== this.lookupSeq) return;
+      const rawMsg = err?.message || String(err);
+      const friendlyMsg = /failed to fetch|abort|network|timeout/i.test(rawMsg)
+        ? '当前网络不可用或翻译服务超时，请检查网络连接后重试'
+        : rawMsg;
       this.card.innerHTML = `
         <div class="trans-head">
           <span class="trans-title">查询失败</span>
           <button class="trans-close" title="关闭">✕</button>
         </div>
-        <div class="trans-err">${escapeHtml(err.message)}</div>
+        <div class="trans-err">${escapeHtml(friendlyMsg)}</div>
       `;
       this.card.querySelector('.trans-close')?.addEventListener('click', () => this.hideAll());
       this._positionCard(placement.viewportRect);
@@ -476,12 +483,15 @@ export class SelectionTranslator {
 
   _renderSentenceCard(query, res, placement) {
     this.lastConciseNote = res.translated;
+    const targetLabel = (res.targetLang || 'zh-CN').toLowerCase().startsWith('en') ? 'English' : '中文';
+    const truncNote = res.truncated ? '<div class="trans-hint">文本超过 500 字，已按前 500 字进行回退翻译</div>' : '';
     this.card.innerHTML = `
       <div class="trans-head">
-        <span class="trans-title">句子翻译 (${escapeHtml(res.sourceLang)} → 中文)</span>
+        <span class="trans-title">句子翻译 (${escapeHtml(res.sourceLang || 'auto')} → ${targetLabel})</span>
         <span class="trans-badge">${escapeHtml(res.provider)} · 非AI</span>
       </div>
       <div class="trans-body">
+        ${truncNote}
         <div class="trans-sentence-zh">${escapeHtml(res.translated)}</div>
         <div class="trans-sentence-src">${escapeHtml(query)}</div>
       </div>
@@ -521,7 +531,8 @@ export class SelectionTranslator {
         copyBtn.textContent = '已复制 ✓';
         setTimeout(() => { copyBtn.textContent = '复制'; }, 1200);
       } catch {
-        // ignore
+        copyBtn.textContent = '复制失败';
+        setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
       }
     });
 

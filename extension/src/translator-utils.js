@@ -18,11 +18,12 @@ export function classifySelectionQuery(cleaned) {
   const stripped = cleaned.replace(/^[\s.,;:!?()[\]"'“”‘’]+|[\s.,;:!?()[\]"'“”‘’]+$/g, '');
   if (!stripped) return { mode: 'empty', query: '' };
 
-  const hasChinese = /[\u4e00-\u9fff]/.test(stripped);
+  const hasLatin = /[A-Za-z]/.test(stripped);
+  const hasCjkOrKana = /[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(stripped);
   const hasSentencePunct = /[.!?;。！？；]/.test(stripped);
   const tokens = stripped.split(/\s+/).filter(Boolean);
 
-  if (!hasChinese && !hasSentencePunct && tokens.length <= 2 && stripped.length <= 42) {
+  if (hasLatin && !hasCjkOrKana && !hasSentencePunct && tokens.length <= 2 && stripped.length <= 42) {
     return { mode: 'word', query: stripped };
   }
   return { mode: 'sentence', query: cleaned };

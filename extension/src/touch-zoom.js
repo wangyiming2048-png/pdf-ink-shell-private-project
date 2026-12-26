@@ -1,8 +1,8 @@
-export const PALM_MAX_DIM_PX = 28;
-export const PALM_MAX_RADIUS_PX = 14;
-export const PALM_MAX_AREA_PX2 = 520;
-export const PALM_HALO_PX = 160;
-export const PALM_HOLD_MS = 500;
+export const PALM_MAX_DIM_PX = 22;
+export const PALM_MAX_RADIUS_PX = 11;
+export const PALM_MAX_AREA_PX2 = 380;
+export const PALM_HALO_PX = 180;
+export const PALM_HOLD_MS = 600;
 export const PAN_DEADZONE_PX = 12;
 export const PALM_REVERT_WINDOW_MS = 600;
 export const PALM_REVERT_MAX_SCROLL_PX = 120;
@@ -321,6 +321,7 @@ export class TouchZoomController {
       }
       if (
         state.tool !== 'select' &&
+        state.tool !== 'text-highlight' &&
         state.penOnly &&
         !this.pinchGesture &&
         !(e.target instanceof Element && e.target.closest('.floating-text-input, .lasso-action-bar'))
@@ -477,6 +478,14 @@ export class TouchZoomController {
       const now = e.timeStamp || performance.now();
       const palmEnabled = isPalmRejectionEnabled(state);
       const validTouches = scanAndFilterTouches(e.touches, palmEnabled, now);
+      // Critical: prevent native browser scroll/pan when an elbow/palm is down
+      // so the resting palm neither drags the page nor hijacks focus from pen input.
+      if (palmEnabled && (this.activePalms.size > 0 || validTouches.length < e.touches.length)) {
+        if (validTouches.length < 2) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+      }
       if (e.touches.length < 2 || validTouches.length < 2) return;
       if (e.cancelable) e.preventDefault();
       for (const cancel of this.touchCancelers) cancel();
@@ -499,6 +508,11 @@ export class TouchZoomController {
       const now = e.timeStamp || performance.now();
       const palmEnabled = isPalmRejectionEnabled(state);
       const validTouches = scanAndFilterTouches(e.touches, palmEnabled, now);
+      if (palmEnabled && (this.activePalms.size > 0 || validTouches.length < e.touches.length) && validTouches.length < 2) {
+        if (e.cancelable) e.preventDefault();
+        this.pinchGesture = null;
+        return;
+      }
       if (e.touches.length < 2) return;
       if (validTouches.length < 2) {
         if (e.cancelable && this.pinchGesture) e.preventDefault();

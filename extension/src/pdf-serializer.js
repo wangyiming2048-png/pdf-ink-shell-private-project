@@ -59,40 +59,70 @@ export function buildStrokeOutline(points, opts = {}) {
     return unscaledOutlineOf(mapped, penType, size);
   }
 
-  // Fallback simulatePressure for mouse without stylus hardware pressure
+  // Fallback simulatePressure for mouse without stylus hardware pressure,
+  // scaled by PF_SCALE (4) to match brainotes-stroke.js and avoid short-stroke truncation.
+  const PF_SCALE = 4;
   const isFountain = penType === 'fountain' && taper;
-  return getStroke(normalizedPoints, {
-    size,
+  const scaledPts = normalizedPoints.map(([x, y, p]) => [x * PF_SCALE, y * PF_SCALE, p ?? 0.5]);
+  let pathLen = 0;
+  for (let i = 1; i < scaledPts.length; i += 1) {
+    pathLen += Math.hypot(scaledPts[i][0] - scaledPts[i - 1][0], scaledPts[i][1] - scaledPts[i - 1][1]);
+  }
+  const scaledSize = size * PF_SCALE;
+  const room = pathLen * 0.4;
+  const startTaper = isFountain ? Math.min(scaledSize * 1.5, room * 0.4) : 0;
+  const endTaper = isFountain ? Math.min(scaledSize * 3.5, room * 0.6) : 0;
+  return getStroke(scaledPts, {
+    size: scaledSize,
     thinning: isFountain ? 0.6 : 0.15,
     smoothing: 0.25,
     streamline: 0,
     simulatePressure: isFountain,
-    start: { cap: true, taper: isFountain ? size * 1.5 : 0 },
-    end: { cap: true, taper: isFountain ? size * 3.5 : 0 }
-  });
+    start: { cap: true, taper: startTaper },
+    end: { cap: true, taper: endTaper }
+  }).map(([x, y]) => [x / PF_SCALE, y / PF_SCALE]);
 }
 
 function getPageTransformHelpers(page) {
-  const { width: rawW, height: rawH } = page.getSize();
+  const media = typeof page.getMediaBox === 'function' ? page.getMediaBox() : { x: 0, y: 0, ...page.getSize() };
+  const crop = typeof page.getCropBox === 'function' ? page.getCropBox() : null;
+  let boxX = media.x || 0;
+  let boxY = media.y || 0;
+  let rawW = media.width;
+  let rawH = media.height;
+  if (crop) {
+    const x1 = Math.max(media.x || 0, crop.x || 0);
+    const y1 = Math.max(media.y || 0, crop.y || 0);
+    const x2 = Math.min((media.x || 0) + media.width, (crop.x || 0) + crop.width);
+    const y2 = Math.min((media.y || 0) + media.height, (crop.y || 0) + crop.height);
+    if (x2 > x1 && y2 > y1) {
+      boxX = x1;
+      boxY = y1;
+      rawW = x2 - x1;
+      rawH = y2 - y1;
+    }
+  }
   const rot = (((page.getRotation()?.angle || 0) % 360) + 360) % 360;
   const visW = rot === 90 || rot === 270 ? rawH : rawW;
   const visH = rot === 90 || rot === 270 ? rawW : rawH;
 
   const visToPdf = (vx, vy) => {
-    if (rot === 90) return [vy, vx];
-    if (rot === 180) return [rawW - vx, vy];
-    if (rot === 270) return [rawW - vy, rawH - vx];
-    return [vx, rawH - vy];
+    if (rot === 90) return [boxX + vy, boxY + vx];
+    if (rot === 180) return [boxX + rawW - vx, boxY + vy];
+    if (rot === 270) return [boxX + rawW - vy, boxY + rawH - vx];
+    return [boxX + vx, boxY + rawH - vy];
   };
 
   const pdfToVis = (px, py) => {
-    if (rot === 90) return [py, px];
-    if (rot === 180) return [rawW - px, py];
-    if (rot === 270) return [rawH - py, rawW - px];
-    return [px, rawH - py];
+    const lx = px - boxX;
+    const ly = py - boxY;
+    if (rot === 90) return [ly, lx];
+    if (rot === 180) return [rawW - lx, ly];
+    if (rot === 270) return [rawH - ly, rawW - lx];
+    return [lx, rawH - ly];
   };
 
-  return { rawW, rawH, rot, visW, visH, visToPdf, pdfToVis };
+  return { boxX, boxY, rawW, rawH, rot, visW, visH, visToPdf, pdfToVis };
 }
 
 function rgbArrayToHex(colorArr) {
@@ -106,13 +136,19 @@ function rgbArrayToHex(colorArr) {
   return `#${comps.join('')}`;
 }
 
-async function loadPdfDocument(pdfBytes) {
+async function loadPdfDocument(pdfBytes, { allowIgnoreEncryption = false } = {}) {
   try {
     return await PDFDocument.load(pdfBytes, {
       password: '',
       updateMetadata: false
     });
-  } catch {
+  } catch (err) {
+    if (!allowIgnoreEncryption) {
+      const encErr = new Error('该 PDF 受密码或加密保护，禁止原地覆盖保存（请使用「下载副本」尝试导出）');
+      encErr.code = 'ENCRYPTED_PDF';
+      encErr.cause = err;
+      throw encErr;
+    }
     return PDFDocument.load(pdfBytes, {
       ignoreEncryption: true,
       updateMetadata: false
@@ -125,7 +161,7 @@ async function loadPdfDocument(pdfBytes) {
  * the eraser and Annotations sidebar work consistently even on rotated pages.
  */
 export async function listExistingAnnotations(pdfBytes) {
-  const pdfDoc = await loadPdfDocument(pdfBytes);
+  const pdfDoc = await loadPdfDocument(pdfBytes, { allowIgnoreEncryption: true });
   const pages = pdfDoc.getPages();
   const result = [];
 
@@ -192,7 +228,7 @@ export async function listExistingAnnotations(pdfBytes) {
  * Apply added ink strokes, added FreeText notes, and deleted existing annotations
  * directly into the PDF using standard /Ink + /AP and /FreeText + /AP objects.
  */
-export async function applyAnnotationsToPdf(originalPdfBytes, changes) {
+export async function applyAnnotationsToPdf(originalPdfBytes, changes, options = {}) {
   const {
     addedStrokes = [],
     addedTexts = [],
@@ -200,7 +236,9 @@ export async function applyAnnotationsToPdf(originalPdfBytes, changes) {
     deletedAnnotIndicesByPage = {}
   } = changes || {};
 
-  const pdfDoc = await loadPdfDocument(originalPdfBytes);
+  const pdfDoc = await loadPdfDocument(originalPdfBytes, {
+    allowIgnoreEncryption: Boolean(options.allowIgnoreEncryption)
+  });
   const pages = pdfDoc.getPages();
 
   // 1. Remove erased pre-existing annotations (descending order per page)
@@ -340,7 +378,7 @@ export async function applyAnnotationsToPdf(originalPdfBytes, changes) {
       C: [r, g, b],
       CA: opacity,
       BS: {
-        W: stroke.size || 2,
+        W: isHighlighter ? Math.max(stroke.size || 2, 6) : (stroke.size || 2),
         S: 'S'
       },
       InkList: [flatCenterline],

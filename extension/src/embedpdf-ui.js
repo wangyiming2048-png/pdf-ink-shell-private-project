@@ -60,7 +60,7 @@ export function initEmbedPdfTooltips() {
 
   document.addEventListener('pointerenter', (e) => {
     const target = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
-    if (!target) return;
+    if (!target || target === activeTarget) return;
     activeTarget = target;
     clearTimeout(showTimer);
     showTimer = setTimeout(() => {
@@ -70,8 +70,7 @@ export function initEmbedPdfTooltips() {
 
   document.addEventListener('pointerleave', (e) => {
     if (!activeTarget) return;
-    const left = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
-    if (left === activeTarget) hide();
+    if (e.target === activeTarget) hide();
   }, true);
 
   document.addEventListener('pointerdown', hide, true);

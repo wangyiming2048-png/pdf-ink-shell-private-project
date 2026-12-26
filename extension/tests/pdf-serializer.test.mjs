@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { degrees, PDFArray, PDFDocument, PDFHexString, PDFName } from '@cantoo/pdf-lib';
 import {
   applyAnnotationsToPdf,
+  buildStrokeOutline,
   listExistingAnnotations
 } from '../src/pdf-serializer.js';
 
@@ -183,4 +184,70 @@ test('decrypts owner-locked empty-password PDF and writes /Ink annotations clean
   const listedAfter = await listExistingAnnotations(updated);
   assert.equal(listedAfter[0].length, 1);
   assert.equal(listedAfter[0][0].subtype, 'Ink');
+});
+
+test('maps visual coordinates accurately on non-zero /CropBox origin pages', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([500, 700]);
+  page.setCropBox(50, 80, 400, 500);
+  const basePdf = await doc.save();
+
+  const updated = await applyAnnotationsToPdf(basePdf, {
+    addedHighlights: [
+      { pageIndex: 0, color: '#ffd500', text: 'cropbox-hl', rects: [[30, 40, 180, 60]] }
+    ],
+    addedTexts: [
+      { pageIndex: 0, x: 30, y: 100, width: 100, height: 24, text: 'cropbox-note', pngBytes: TINY_PNG_BYTES }
+    ]
+  });
+
+  const listed = await listExistingAnnotations(updated);
+  assert.equal(listed[0].length, 2);
+  const hl = listed[0].find((a) => a.subtype === 'Highlight');
+  assert.ok(hl);
+  assert.ok(Math.abs(hl.visRect[0] - 30) < 0.2, `x1=${hl.visRect[0]}`);
+  assert.ok(Math.abs(hl.visRect[1] - 40) < 0.2, `y1=${hl.visRect[1]}`);
+  assert.ok(Math.abs(hl.visRect[2] - 180) < 0.2, `x2=${hl.visRect[2]}`);
+  assert.ok(Math.abs(hl.visRect[3] - 60) < 0.2, `y2=${hl.visRect[3]}`);
+  const ft = listed[0].find((a) => a.subtype === 'FreeText');
+  assert.ok(ft && Math.abs(ft.visRect[0] - 30) < 0.2 && Math.abs(ft.visRect[1] - 100) < 0.2);
+});
+
+test('rejects user-password encrypted PDF on in-place save but allows copy export fallback', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  await doc.encrypt({
+    userPassword: 'open-secret-password',
+    ownerPassword: 'owner-secret-password',
+    permissions: { printing: 'highResolution', modifying: false, copying: false, annotating: false }
+  });
+  const lockedPdf = await doc.save();
+
+  await assert.rejects(
+    () => applyAnnotationsToPdf(lockedPdf, { addedStrokes: [] }),
+    (err) => err?.code === 'ENCRYPTED_PDF'
+  );
+
+  // Copy export fallback uses allowIgnoreEncryption: true and does not throw ENCRYPTED_PDF
+  const copyOut = await applyAnnotationsToPdf(
+    lockedPdf,
+    { addedStrokes: [] },
+    { allowIgnoreEncryption: true }
+  );
+  assert.ok(copyOut instanceof Uint8Array && copyOut.length > 0);
+});
+
+test('mouse fallback short stroke outline produces finite coordinates without NaN', () => {
+  const outline = buildStrokeOutline(
+    [
+      [100, 100, 0.5],
+      [102, 101, 0.5],
+      [102, 101, 0.5]
+    ],
+    { size: 2, penType: 'fountain', taper: true, hasHardwarePressure: false }
+  );
+  assert.ok(outline.length > 0);
+  for (const [x, y] of outline) {
+    assert.ok(Number.isFinite(x) && Number.isFinite(y), `non-finite point (${x}, ${y})`);
+  }
 });

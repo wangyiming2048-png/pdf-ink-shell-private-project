@@ -11,13 +11,14 @@ const isExtensionPage =
 
 const BRIDGE_REQ = 'INKBRIDGE_PAGE_TO_EXT';
 const BRIDGE_RES = 'INKBRIDGE_EXT_TO_PAGE';
+const SELF_ORIGIN = typeof window !== 'undefined' ? window.location.origin : '';
 
 let reqCounter = 0;
 const pending = new Map();
 
 if (!isExtensionPage) {
   window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== SELF_ORIGIN) return;
     const msg = event.data;
     if (!msg || msg.channel !== BRIDGE_RES) return;
     const entry = pending.get(msg.reqId);
@@ -37,7 +38,7 @@ function sendViaBridge(payload, timeoutMs = 30000) {
       reject(new Error('未检测到 Chrome PDF Ink Bridge 扩展，请确认已安装扩展并刷新页面'));
     }, timeoutMs);
     pending.set(reqId, { resolve, reject, timer });
-    window.postMessage({ channel: BRIDGE_REQ, reqId, payload }, '*');
+    window.postMessage({ channel: BRIDGE_REQ, reqId, payload }, SELF_ORIGIN);
   });
 }
 

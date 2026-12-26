@@ -26,7 +26,8 @@ export function createPersistenceController({
   sendRuntimeMessage,
   setSaveState,
   loadPdfFromBytes,
-  clearLassoSelection
+  clearLassoSelection,
+  redrawAllMountedOverlays
 }) {
   const showReadOnlyBanner = ({ forSave = false } = {}) => {
     if (!els.readonlyBanner) return;
@@ -51,9 +52,9 @@ export function createPersistenceController({
     document.querySelectorAll('.floating-text-input').forEach((ta) => ta.blur());
   };
 
-  const buildDeletedObject = () => {
+  const buildDeletedObject = (deletedMap = state.deletedExistingByPage) => {
     const deletedObj = {};
-    for (const [pIdx, set] of state.deletedExistingByPage.entries()) {
+    for (const [pIdx, set] of deletedMap.entries()) {
       if (set.size > 0) deletedObj[pIdx] = [...set];
     }
     return deletedObj;
@@ -66,14 +67,42 @@ export function createPersistenceController({
     [...state.deletedExistingByPage.values()].some((s) => s.size > 0)
   );
 
-  const buildSerializedPdfBytes = () => (
-    applyAnnotationsToPdf(state.pdfBytes, {
-      addedStrokes: state.addedStrokes,
-      addedTexts: state.addedTexts,
-      addedHighlights: state.addedHighlights,
-      deletedAnnotIndicesByPage: buildDeletedObject()
-    })
-  );
+  const captureSnapshot = () => {
+    const strokes = state.addedStrokes.slice();
+    const texts = state.addedTexts.slice();
+    const highlights = state.addedHighlights.slice();
+    const deletedMap = new Map();
+    for (const [pIdx, set] of state.deletedExistingByPage.entries()) {
+      if (set.size > 0) deletedMap.set(pIdx, new Set(set));
+    }
+    return {
+      strokes,
+      texts,
+      highlights,
+      deletedMap,
+      strokeIds: new Set(strokes.map((s) => s.id)),
+      textIds: new Set(texts.map((t) => t.id)),
+      highlightIds: new Set(highlights.map((h) => h.id)),
+      undoLen: state.undoStack.length
+    };
+  };
+
+  const buildSerializedPdfBytes = (snap = null, { allowIgnoreEncryption = false } = {}) => {
+    const changes = snap
+      ? {
+          addedStrokes: snap.strokes,
+          addedTexts: snap.texts,
+          addedHighlights: snap.highlights,
+          deletedAnnotIndicesByPage: buildDeletedObject(snap.deletedMap)
+        }
+      : {
+          addedStrokes: state.addedStrokes,
+          addedTexts: state.addedTexts,
+          addedHighlights: state.addedHighlights,
+          deletedAnnotIndicesByPage: buildDeletedObject()
+        };
+    return applyAnnotationsToPdf(state.pdfBytes, changes, { allowIgnoreEncryption });
+  };
 
   const downloadAnnotatedCopy = async () => {
     if (!state.pdfBytes) return;
@@ -81,7 +110,7 @@ export function createPersistenceController({
     setSaveState('dot-warn', '正在导出 PDF 副本...', 'warn');
     try {
       const outBytes = hasPendingChanges()
-        ? await buildSerializedPdfBytes()
+        ? await buildSerializedPdfBytes(null, { allowIgnoreEncryption: true })
         : state.pdfBytes;
 
       const rawName = (els.docName?.textContent || 'document.pdf').trim();
@@ -104,11 +133,14 @@ export function createPersistenceController({
     }
   };
 
-  const saveInPlace = async (options = {}) => {
-    const { allowClearReadOnly = false } = options;
+  const saveInPlace = async () => {
     if (state.saving || !state.pdfBytes || !state.fileUrl) return;
     flushOpenFloatingTextInputs();
     clearLassoSelection();
+    if (!hasPendingChanges()) {
+      setSaveState('dot-ok', '已是最新，无需保存', 'ok');
+      return;
+    }
     if (!state.nativeHostReady) {
       setSaveState('dot-err', '未注册写盘宿主 (install_host.ps1)', 'err');
       return;
@@ -118,15 +150,16 @@ export function createPersistenceController({
     els.btnSave.disabled = true;
     setSaveState('dot-warn', '正在原地写入...', 'warn');
 
+    const snapshot = captureSnapshot();
     const sessionId = uid();
+    let sessionStarted = false;
     try {
-      const updatedBytes = await buildSerializedPdfBytes();
+      const updatedBytes = await buildSerializedPdfBytes(snapshot, { allowIgnoreEncryption: false });
 
       const startRes = await sendRuntimeMessage({
         type: 'NATIVE_SAVE_START',
         id: sessionId,
-        fileUrl: state.fileUrl,
-        allowClearReadOnly
+        fileUrl: state.fileUrl
       });
       if (!startRes?.ok) {
         if (startRes?.code === 'READONLY_TARGET') {
@@ -138,6 +171,7 @@ export function createPersistenceController({
         }
         throw new Error(startRes?.error || '无法启动本地写盘会话');
       }
+      sessionStarted = true;
 
       for (let offset = 0; offset < updatedBytes.length; offset += CHUNK_RAW_BYTES) {
         const slice = updatedBytes.subarray(offset, offset + CHUNK_RAW_BYTES);
@@ -156,8 +190,10 @@ export function createPersistenceController({
         type: 'NATIVE_SAVE_COMMIT',
         id: sessionId
       });
+      sessionStarted = false;
       if (!commitRes?.ok) {
         if (commitRes?.code === 'READONLY_TARGET') {
+          await sendRuntimeMessage({ type: 'NATIVE_SAVE_ABORT', id: sessionId }).catch(() => {});
           state.targetReadOnly = true;
           state.readonlyPromptDismissed = false;
           showReadOnlyBanner({ forSave: true });
@@ -169,30 +205,62 @@ export function createPersistenceController({
 
       const scrollLeft = els.viewerContainer.scrollLeft;
       const scrollTop = els.viewerContainer.scrollTop;
-      state.addedStrokes = [];
-      state.addedTexts = [];
-      state.addedHighlights = [];
-      state.deletedExistingByPage.clear();
-      state.undoStack = [];
-      state.redoStack = [];
-      state.dirty = false;
+
+      // Remove only the items included in the saved snapshot; preserve any strokes/notes drawn mid-save
+      state.addedStrokes = state.addedStrokes.filter((s) => !snapshot.strokeIds.has(s.id));
+      state.addedTexts = state.addedTexts.filter((t) => !snapshot.textIds.has(t.id));
+      state.addedHighlights = state.addedHighlights.filter((h) => !snapshot.highlightIds.has(h.id));
+      for (const [pIdx, savedSet] of snapshot.deletedMap.entries()) {
+        const cur = state.deletedExistingByPage.get(pIdx);
+        if (!cur) continue;
+        for (const idx of savedSet) cur.delete(idx);
+        if (cur.size === 0) state.deletedExistingByPage.delete(pIdx);
+      }
+
+      const stillDirty = hasPendingChanges();
+      state.dirty = stillDirty;
+      if (!stillDirty) {
+        state.undoStack = [];
+        state.redoStack = [];
+      } else if (state.undoStack.length >= snapshot.undoLen) {
+        state.undoStack = state.undoStack.slice(snapshot.undoLen);
+      }
+
       state.targetReadOnly = false;
       state.pendingSaveAfterUnlock = false;
       hideReadOnlyBanner();
 
-      await loadPdfFromBytes(updatedBytes, { scrollLeft, scrollTop, reRunSearch: true });
+      await loadPdfFromBytes(updatedBytes, {
+        scrollLeft,
+        scrollTop,
+        reRunSearch: true,
+        preserveSearchScroll: true
+      });
+      if (stillDirty && typeof redrawAllMountedOverlays === 'function') {
+        redrawAllMountedOverlays();
+      }
       els.viewerContainer.scrollLeft = scrollLeft;
       els.viewerContainer.scrollTop = scrollTop;
 
       const hhmmss = new Date().toTimeString().slice(0, 8);
-      setSaveState('dot-ok', `已原地保存 ${hhmmss}`, 'ok');
-    } catch (err) {
-      try {
-        await sendRuntimeMessage({ type: 'NATIVE_SAVE_ABORT', id: sessionId });
-      } catch {
-        // ignore
+      if (stillDirty) {
+        setSaveState('dot-warn', `已保存 ${hhmmss}（仍有新笔迹未保存）`, 'warn');
+      } else {
+        setSaveState('dot-ok', `已原地保存 ${hhmmss}`, 'ok');
       }
-      setSaveState('dot-err', `保存失败: ${err.message}`, 'err');
+    } catch (err) {
+      if (sessionStarted) {
+        try {
+          await sendRuntimeMessage({ type: 'NATIVE_SAVE_ABORT', id: sessionId });
+        } catch {
+          // ignore
+        }
+      }
+      if (err?.code === 'ENCRYPTED_PDF') {
+        setSaveState('dot-err', err.message, 'err');
+      } else {
+        setSaveState('dot-err', `保存失败: ${err.message}`, 'err');
+      }
     } finally {
       state.saving = false;
       els.btnSave.disabled = false;
